@@ -30,8 +30,8 @@
       "destination": "README.md",
       "install": true,
       "mode": "0644",
-      "sha256": "6cd04557b94bd4768c871657d107d420efa7591eee8c4c526d8f1c9b053c4095",
-      "size": 3387,
+      "sha256": "1fdd4baaf9d96a27e39459dfcee6cc7c8a5390bfcece50261afb4edbbff04b22",
+      "size": 3393,
       "source": "README.md"
     },
     {
@@ -310,8 +310,8 @@
       "destination": "item.toml",
       "install": true,
       "mode": "0644",
-      "sha256": "f480d9fe14bcccb5ecdc22f16180e2b203810fdf0b276f21918bbd59f0d23c36",
-      "size": 3759,
+      "sha256": "7ff2ff86ffc161680ea6b21570cc04604976292473b9b88b75fe2236515cd456",
+      "size": 3792,
       "source": "item.toml"
     },
     {
@@ -358,8 +358,8 @@
       "destination": "qml/components/desktopWidgets/gokko-widgets/roster.json",
       "install": true,
       "mode": "0644",
-      "sha256": "1cf941edfb0e034c057fa3883d1c37635547c715aabdc65be407d6770df8d876",
-      "size": 762,
+      "sha256": "ef25dff8f9983222b8a35737371ada4278f97bcaae860701c1e846edf5d37cde",
+      "size": 777,
       "source": "qml/components/desktopWidgets/gokko-widgets/roster.json"
     },
     {
@@ -902,8 +902,8 @@
       "destination": "qml/macshell/MacDock.qml",
       "install": true,
       "mode": "0644",
-      "sha256": "3b97604088534bf4aeea472f82a3318afbc9bd1248c3228065da7e705cda4d1b",
-      "size": 374998,
+      "sha256": "7717430c1f91193b5ae204ac641c0a58a1f7645781fb21190ae3cfdecd851f12",
+      "size": 374837,
       "source": "qml/macshell/MacDock.qml"
     },
     {
@@ -1131,6 +1131,14 @@
       "source": "qml/macshell/assets/credits/0-ss.jpg"
     },
     {
+      "destination": "qml/macshell/assets/credits/aethctl.png",
+      "install": true,
+      "mode": "0644",
+      "sha256": "20a62624657bbe132c4843b76ffcc818bdeb10f3842be201a9f0c16733419a79",
+      "size": 151712,
+      "source": "qml/macshell/assets/credits/aethctl.png"
+    },
+    {
       "destination": "qml/macshell/assets/credits/vsoultann.png",
       "install": true,
       "mode": "0644",
@@ -1209,6 +1217,14 @@
       "sha256": "afe1226cc54b24012463065b2a64b27013c1ff463a3bc70b52a01dde91a94fbf",
       "size": 2469,
       "source": "qml/macshell/assets/recent-files.sh"
+    },
+    {
+      "destination": "qml/macshell/assets/ryoku-macshell-logo.png",
+      "install": true,
+      "mode": "0644",
+      "sha256": "a505eb0b8149f3b3e7b6644b53be2949f5f7a2b351c5356abba6eabf697aefa7",
+      "size": 1700,
+      "source": "qml/macshell/assets/ryoku-macshell-logo.png"
     },
     {
       "destination": "qml/macshell/assets/tone.sh",
@@ -1598,7 +1614,7 @@
   "id": "gokko",
   "parts": {
     "bar": {
-      "bytes": 3983637,
+      "bytes": 4136927,
       "files": [
         "qml/components/bar/gokko/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -1648,12 +1664,14 @@
         "qml/macshell/assets/apps-dock.svg",
         "qml/macshell/assets/brightness.sh",
         "qml/macshell/assets/credits/0-ss.jpg",
+        "qml/macshell/assets/credits/aethctl.png",
         "qml/macshell/assets/credits/vsoultann.png",
         "qml/macshell/assets/fonts/OpenRunde-Regular.otf",
         "qml/macshell/assets/fonts/OpenRunde-Semibold.otf",
         "qml/macshell/assets/macshell-logo.png",
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
+        "qml/macshell/assets/ryoku-macshell-logo.png",
         "qml/macshell/assets/tone.sh",
         "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
@@ -1668,7 +1686,7 @@
       ]
     },
     "clipboard/gokko-clipboard": {
-      "bytes": 3984283,
+      "bytes": 4137573,
       "files": [
         "qml/components/clipboard/gokko-clipboard/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -1718,12 +1736,14 @@
         "qml/macshell/assets/apps-dock.svg",
         "qml/macshell/assets/brightness.sh",
         "qml/macshell/assets/credits/0-ss.jpg",
+        "qml/macshell/assets/credits/aethctl.png",
         "qml/macshell/assets/credits/vsoultann.png",
         "qml/macshell/assets/fonts/OpenRunde-Regular.otf",
         "qml/macshell/assets/fonts/OpenRunde-Semibold.otf",
         "qml/macshell/assets/macshell-logo.png",
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
+        "qml/macshell/assets/ryoku-macshell-logo.png",
         "qml/macshell/assets/tone.sh",
         "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
@@ -1738,55 +1758,55 @@
       ]
     },
     "colorscheme/gokko-blue": {
-      "bytes": 39400,
+      "bytes": 39439,
       "files": [
         "data/colorschemes/gokko-blue.json"
       ]
     },
     "colorscheme/gokko-graphite": {
-      "bytes": 39400,
+      "bytes": 39439,
       "files": [
         "data/colorschemes/gokko-graphite.json"
       ]
     },
     "colorscheme/gokko-green": {
-      "bytes": 39400,
+      "bytes": 39439,
       "files": [
         "data/colorschemes/gokko-green.json"
       ]
     },
     "colorscheme/gokko-orange": {
-      "bytes": 39400,
+      "bytes": 39439,
       "files": [
         "data/colorschemes/gokko-orange.json"
       ]
     },
     "colorscheme/gokko-pink": {
-      "bytes": 39400,
+      "bytes": 39439,
       "files": [
         "data/colorschemes/gokko-pink.json"
       ]
     },
     "colorscheme/gokko-purple": {
-      "bytes": 39400,
+      "bytes": 39439,
       "files": [
         "data/colorschemes/gokko-purple.json"
       ]
     },
     "colorscheme/gokko-red": {
-      "bytes": 39400,
+      "bytes": 39439,
       "files": [
         "data/colorschemes/gokko-red.json"
       ]
     },
     "colorscheme/gokko-yellow": {
-      "bytes": 39400,
+      "bytes": 39439,
       "files": [
         "data/colorschemes/gokko-yellow.json"
       ]
     },
     "core": {
-      "bytes": 38968,
+      "bytes": 39007,
       "files": [
         "LICENSE",
         "NOTICE",
@@ -1801,7 +1821,7 @@
       ]
     },
     "desktop": {
-      "bytes": 8783794,
+      "bytes": 8937099,
       "files": [
         "bin/gokko-icons.py",
         "data/KEYBINDINGS.md",
@@ -1937,6 +1957,7 @@
         "qml/macshell/assets/apps-dock.svg",
         "qml/macshell/assets/brightness.sh",
         "qml/macshell/assets/credits/0-ss.jpg",
+        "qml/macshell/assets/credits/aethctl.png",
         "qml/macshell/assets/credits/vsoultann.png",
         "qml/macshell/assets/fonts/OpenRunde-Regular.otf",
         "qml/macshell/assets/fonts/OpenRunde-Semibold.otf",
@@ -1947,6 +1968,7 @@
         "qml/macshell/assets/open-folder.sh",
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
+        "qml/macshell/assets/ryoku-macshell-logo.png",
         "qml/macshell/assets/tone.sh",
         "qml/macshell/assets/trash.svg",
         "qml/macshell/burn.frag",
@@ -1995,7 +2017,7 @@
       ]
     },
     "desktopWidgets/gokko-widgets": {
-      "bytes": 3991743,
+      "bytes": 4145048,
       "files": [
         "qml/components/desktopWidgets/gokko-widgets/Widget.qml",
         "qml/components/desktopWidgets/gokko-widgets/roster.json",
@@ -2048,12 +2070,14 @@
         "qml/macshell/assets/apps-dock.svg",
         "qml/macshell/assets/brightness.sh",
         "qml/macshell/assets/credits/0-ss.jpg",
+        "qml/macshell/assets/credits/aethctl.png",
         "qml/macshell/assets/credits/vsoultann.png",
         "qml/macshell/assets/fonts/OpenRunde-Regular.otf",
         "qml/macshell/assets/fonts/OpenRunde-Semibold.otf",
         "qml/macshell/assets/macshell-logo.png",
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
+        "qml/macshell/assets/ryoku-macshell-logo.png",
         "qml/macshell/assets/tone.sh",
         "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
@@ -2068,7 +2092,7 @@
       ]
     },
     "dock/gokko-dock": {
-      "bytes": 3984351,
+      "bytes": 4137641,
       "files": [
         "qml/components/dock/gokko-dock/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -2118,12 +2142,14 @@
         "qml/macshell/assets/apps-dock.svg",
         "qml/macshell/assets/brightness.sh",
         "qml/macshell/assets/credits/0-ss.jpg",
+        "qml/macshell/assets/credits/aethctl.png",
         "qml/macshell/assets/credits/vsoultann.png",
         "qml/macshell/assets/fonts/OpenRunde-Regular.otf",
         "qml/macshell/assets/fonts/OpenRunde-Semibold.otf",
         "qml/macshell/assets/macshell-logo.png",
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
+        "qml/macshell/assets/ryoku-macshell-logo.png",
         "qml/macshell/assets/tone.sh",
         "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
@@ -2138,7 +2164,7 @@
       ]
     },
     "launcher/gokko-spotlight": {
-      "bytes": 3985177,
+      "bytes": 4138467,
       "files": [
         "qml/components/launcher/gokko-spotlight/Main.qml",
         "qml/components/launcher/gokko-spotlight/Preview.qml",
@@ -2189,12 +2215,14 @@
         "qml/macshell/assets/apps-dock.svg",
         "qml/macshell/assets/brightness.sh",
         "qml/macshell/assets/credits/0-ss.jpg",
+        "qml/macshell/assets/credits/aethctl.png",
         "qml/macshell/assets/credits/vsoultann.png",
         "qml/macshell/assets/fonts/OpenRunde-Regular.otf",
         "qml/macshell/assets/fonts/OpenRunde-Semibold.otf",
         "qml/macshell/assets/macshell-logo.png",
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
+        "qml/macshell/assets/ryoku-macshell-logo.png",
         "qml/macshell/assets/tone.sh",
         "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
@@ -2209,7 +2237,7 @@
       ]
     },
     "lockscreen/gokko-lock": {
-      "bytes": 826760,
+      "bytes": 826799,
       "files": [
         "qml/components/lockscreen/gokko-lock/Main.qml",
         "qml/maclock/ClockGlyph.qml",
@@ -2230,7 +2258,7 @@
       ]
     },
     "osd/gokko-osd": {
-      "bytes": 3984480,
+      "bytes": 4137770,
       "files": [
         "qml/components/osd/gokko-osd/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -2280,12 +2308,14 @@
         "qml/macshell/assets/apps-dock.svg",
         "qml/macshell/assets/brightness.sh",
         "qml/macshell/assets/credits/0-ss.jpg",
+        "qml/macshell/assets/credits/aethctl.png",
         "qml/macshell/assets/credits/vsoultann.png",
         "qml/macshell/assets/fonts/OpenRunde-Regular.otf",
         "qml/macshell/assets/fonts/OpenRunde-Semibold.otf",
         "qml/macshell/assets/macshell-logo.png",
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
+        "qml/macshell/assets/ryoku-macshell-logo.png",
         "qml/macshell/assets/tone.sh",
         "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
@@ -2300,7 +2330,7 @@
       ]
     },
     "overview/gokko-switcher": {
-      "bytes": 3984328,
+      "bytes": 4137618,
       "files": [
         "qml/components/overview/gokko-switcher/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -2350,12 +2380,14 @@
         "qml/macshell/assets/apps-dock.svg",
         "qml/macshell/assets/brightness.sh",
         "qml/macshell/assets/credits/0-ss.jpg",
+        "qml/macshell/assets/credits/aethctl.png",
         "qml/macshell/assets/credits/vsoultann.png",
         "qml/macshell/assets/fonts/OpenRunde-Regular.otf",
         "qml/macshell/assets/fonts/OpenRunde-Semibold.otf",
         "qml/macshell/assets/macshell-logo.png",
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
+        "qml/macshell/assets/ryoku-macshell-logo.png",
         "qml/macshell/assets/tone.sh",
         "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
@@ -2370,109 +2402,109 @@
       ]
     },
     "preset/gokko-blue": {
-      "bytes": 39371,
+      "bytes": 39410,
       "files": [
         "data/presets/gokko-blue.json"
       ]
     },
     "preset/gokko-blue-light": {
-      "bytes": 39372,
+      "bytes": 39411,
       "files": [
         "data/presets/gokko-blue-light.json"
       ]
     },
     "preset/gokko-default": {
-      "bytes": 39300,
+      "bytes": 39339,
       "files": [
         "data/presets/gokko-default.json"
       ]
     },
     "preset/gokko-graphite": {
-      "bytes": 39375,
+      "bytes": 39414,
       "files": [
         "data/presets/gokko-graphite.json"
       ]
     },
     "preset/gokko-graphite-light": {
-      "bytes": 39376,
+      "bytes": 39415,
       "files": [
         "data/presets/gokko-graphite-light.json"
       ]
     },
     "preset/gokko-green": {
-      "bytes": 39372,
+      "bytes": 39411,
       "files": [
         "data/presets/gokko-green.json"
       ]
     },
     "preset/gokko-green-light": {
-      "bytes": 39373,
+      "bytes": 39412,
       "files": [
         "data/presets/gokko-green-light.json"
       ]
     },
     "preset/gokko-orange": {
-      "bytes": 39373,
+      "bytes": 39412,
       "files": [
         "data/presets/gokko-orange.json"
       ]
     },
     "preset/gokko-orange-light": {
-      "bytes": 39374,
+      "bytes": 39413,
       "files": [
         "data/presets/gokko-orange-light.json"
       ]
     },
     "preset/gokko-pink": {
-      "bytes": 39371,
+      "bytes": 39410,
       "files": [
         "data/presets/gokko-pink.json"
       ]
     },
     "preset/gokko-pink-light": {
-      "bytes": 39372,
+      "bytes": 39411,
       "files": [
         "data/presets/gokko-pink-light.json"
       ]
     },
     "preset/gokko-purple": {
-      "bytes": 39373,
+      "bytes": 39412,
       "files": [
         "data/presets/gokko-purple.json"
       ]
     },
     "preset/gokko-purple-light": {
-      "bytes": 39374,
+      "bytes": 39413,
       "files": [
         "data/presets/gokko-purple-light.json"
       ]
     },
     "preset/gokko-red": {
-      "bytes": 39370,
+      "bytes": 39409,
       "files": [
         "data/presets/gokko-red.json"
       ]
     },
     "preset/gokko-red-light": {
-      "bytes": 39371,
+      "bytes": 39410,
       "files": [
         "data/presets/gokko-red-light.json"
       ]
     },
     "preset/gokko-yellow": {
-      "bytes": 39373,
+      "bytes": 39412,
       "files": [
         "data/presets/gokko-yellow.json"
       ]
     },
     "preset/gokko-yellow-light": {
-      "bytes": 39374,
+      "bytes": 39413,
       "files": [
         "data/presets/gokko-yellow-light.json"
       ]
     },
     "sidebar/gokko-control-center": {
-      "bytes": 3984644,
+      "bytes": 4137934,
       "files": [
         "qml/components/sidebar/gokko-control-center/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -2522,12 +2554,14 @@
         "qml/macshell/assets/apps-dock.svg",
         "qml/macshell/assets/brightness.sh",
         "qml/macshell/assets/credits/0-ss.jpg",
+        "qml/macshell/assets/credits/aethctl.png",
         "qml/macshell/assets/credits/vsoultann.png",
         "qml/macshell/assets/fonts/OpenRunde-Regular.otf",
         "qml/macshell/assets/fonts/OpenRunde-Semibold.otf",
         "qml/macshell/assets/macshell-logo.png",
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
+        "qml/macshell/assets/ryoku-macshell-logo.png",
         "qml/macshell/assets/tone.sh",
         "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
@@ -2542,7 +2576,7 @@
       ]
     },
     "wallpaperPicker/gokko-wallpapers": {
-      "bytes": 3984327,
+      "bytes": 4137617,
       "files": [
         "qml/components/wallpaperPicker/gokko-wallpapers/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -2592,12 +2626,14 @@
         "qml/macshell/assets/apps-dock.svg",
         "qml/macshell/assets/brightness.sh",
         "qml/macshell/assets/credits/0-ss.jpg",
+        "qml/macshell/assets/credits/aethctl.png",
         "qml/macshell/assets/credits/vsoultann.png",
         "qml/macshell/assets/fonts/OpenRunde-Regular.otf",
         "qml/macshell/assets/fonts/OpenRunde-Semibold.otf",
         "qml/macshell/assets/macshell-logo.png",
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
+        "qml/macshell/assets/ryoku-macshell-logo.png",
         "qml/macshell/assets/tone.sh",
         "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",

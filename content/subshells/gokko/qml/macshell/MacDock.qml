@@ -4080,12 +4080,12 @@ Scope {
                     t: pal
                     Item {
                         width: parent.width
-                        height: 176
+                        height: 154
                         Image {
                             x: (parent.width - width) / 2
                             y: 16
                             width: 84; height: 84
-                            source: Qt.resolvedUrl("assets/macshell-logo.png")
+                            source: Qt.resolvedUrl("assets/ryoku-macshell-logo.png")
                             sourceSize.width: 256; sourceSize.height: 256
                             fillMode: Image.PreserveAspectFit
                             smooth: true; mipmap: true
@@ -4100,15 +4100,7 @@ Scope {
                             font.pixelSize: 21
                             font.weight: Font.DemiBold
                         }
-                        Text {
-                            y: 138
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
-                            text: I18n.tr("Version 0.5.3 \u2022 Hyprland \u2022 Quickshell")
-                            color: pal.text2
-                            font.family: root.fontForWeight(Font.Normal, pal.fam)
-                            font.pixelSize: 12
-                        }
+
                     }
                 }
 
@@ -4177,6 +4169,8 @@ Scope {
                     t: pal
                     Repeater {
                         model: [
+                            { img: "assets/credits/aethctl.png", name: "aethctl", gh: "aethctl",
+                              role: "Creator of Enhanced Customization - Ryoku integration, Dock enhancements, widgets, Launchpad and Liquid Glass" },
                             { img: "assets/credits/0-ss.jpg", name: "Rickky", gh: "0-ss",
                               role: "Owner — the menu bar, the Dock, the Liquid Glass the widgets and more... The one who actually knew what he was doing" },
                             { img: "assets/credits/vsoultann.png", name: "vSuol", gh: "vsoultann",
@@ -4185,7 +4179,7 @@ Scope {
                         delegate: Item {
                             id: cr
                             required property var modelData
-                            width: parent.width; height: 72
+                            width: parent.width; height: Math.max(72, crText.implicitHeight + 24)
                             Rectangle { visible: cr.y > 0.5; x: 14; width: parent.width - 14; height: 1; color: pal.sep }
                             Item {
                                 id: crPic
@@ -4203,6 +4197,7 @@ Scope {
                                 Rectangle { anchors.fill: parent; radius: width / 2; color: "transparent"; border.width: 1; border.color: pal.cardBorder }
                             }
                             Column {
+                                id: crText
                                 x: 70; anchors.verticalCenter: parent.verticalCenter
                                 width: parent.width - 70 - 90
                                 spacing: 2
@@ -4223,7 +4218,7 @@ Scope {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     topPadding: 4
-                    text: I18n.tr("Designed by Rick.\nRebuilt on Linux by two people who could not afford the Mac.")
+                    text: "Based on MacShell by Rickky and contributors.\nAdapted for Ryoku."
                     color: pal.text3; font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 11
                 }
 
