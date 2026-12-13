@@ -129,6 +129,8 @@ type animatedNavRow struct {
 	expandProgress float32
 }
 
+const primaryDesktopCategoryCount = 8
+
 func (a *App) marketNavGroups() []navGroupSpec {
 	choices := a.sourceChoices()
 	var groups []navGroupSpec
@@ -161,11 +163,11 @@ func (a *App) marketNavGroups() []navGroupSpec {
 	}
 	if choices.Customisations {
 		children := []marketNavNode{{nav: marketNav{id: desktopPrefix + "all", title: "Browse all", depth: 1}}, {nav: marketNav{id: viewCreators, title: "Filter by creator", depth: 1}}}
-		for _, c := range desktopcatalog.Categories[:7] {
+		for _, c := range desktopcatalog.Categories[:primaryDesktopCategoryCount] {
 			children = append(children, marketNavNode{nav: marketNav{id: desktopPrefix + c.ID, title: c.Label, depth: 1}})
 		}
 		var moreChildren []marketNav
-		for _, c := range desktopcatalog.Categories[7:] {
+		for _, c := range desktopcatalog.Categories[primaryDesktopCategoryCount:] {
 			moreChildren = append(moreChildren, marketNav{id: desktopPrefix + c.ID, title: c.Label, depth: 2})
 		}
 		children = append(children, marketNavNode{
@@ -414,7 +416,7 @@ func (a *App) navGroupHoldsSelection(groupID string) bool {
 	case "group:library":
 		return a.view == viewInstalled || a.view == viewUpdates || a.view == "desktop:installed"
 	case "more-components":
-		for _, c := range desktopcatalog.Categories[7:] {
+		for _, c := range desktopcatalog.Categories[primaryDesktopCategoryCount:] {
 			if a.view == desktopPrefix+c.ID {
 				return true
 			}
@@ -439,7 +441,7 @@ func (a *App) navRowDecoration(row marketNav) (numeral, gloss, trailing string, 
 		holds = a.navGroupHoldsSelection("group:library")
 	case "more-components":
 		holds = a.navGroupHoldsSelection("more-components")
-		trailing = fmt.Sprintf("%d", len(desktopcatalog.Categories[7:]))
+		trailing = fmt.Sprintf("%d", len(desktopcatalog.Categories[primaryDesktopCategoryCount:]))
 	case viewInstalled:
 		if a.visibleInstalledCount(false) > 0 {
 			trailing = fmt.Sprintf("%d", a.visibleInstalledCount(false))
@@ -1673,7 +1675,13 @@ func (a *App) componentDiscoveryWithMark(gtx layout.Context, mark string) layout
 	if !a.sourceChoices().Customisations {
 		return layout.Dimensions{}
 	}
-	categories := desktopcatalog.Categories[1:6]
+	categories := make([]desktopcatalog.Category, 0, 6)
+	for _, c := range desktopcatalog.Categories {
+		switch c.ID {
+		case "bar", "colorscheme", "launcher", "desktopWidgets", "dock", "lockscreen":
+			categories = append(categories, c)
+		}
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.ruledSectionHead(gtx, "Popular Categories", mark)
