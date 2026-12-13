@@ -138,3 +138,26 @@ func TestMorphStorefrontAndLegacyIdentity(t *testing.T) {
 		t.Fatal("legacy receipt no longer matches Morph")
 	}
 }
+
+func TestLegacyLockscreensRemainAvailable(t *testing.T) {
+	entries, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Fields(`clockwork-tape dog-samurai enfield field forest genshin girl-coffee girl-pillow last-of-us man-bicycle material-you material-you-dark minecraft nier-automata ninja-gaiden nothing nothing-interface osu osumania pdp11-panel pixel-coffee pixel-cyberpunk pixel-dusk-city pixel-emerald pixel-hollowknight pixel-munchlax pixel-night-city pixel-rainyroom pixel-sakura pixel-skyscrapers pixel-waterfall r1999-1 r1999-2 star-rail sword terminal terraria windows-7 winter women-umbrella world-machine wuwa`)
+	standalone := map[string]Entry{}
+	for _, e := range BrowseFilter(entries, "lockscreen", "") {
+		if e.ProductCategory() == "lockscreens" {
+			standalone[e.Release.ID] = e
+		}
+	}
+	for _, id := range want {
+		e, ok := standalone[id]
+		if !ok {
+			t.Fatalf("legacy lockscreen missing: %s", id)
+		}
+		if e.Part != "" || len(e.Artwork()) == 0 {
+			t.Fatalf("legacy lockscreen lacks a standalone listing or preview: %s", id)
+		}
+	}
+}

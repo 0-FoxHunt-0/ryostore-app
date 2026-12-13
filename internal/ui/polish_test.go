@@ -110,6 +110,9 @@ func TestNavigationTreeCollapsesNestedGroups(t *testing.T) {
 	if r, ok := find(desktopPrefix + "bar"); !ok || r.depth != 1 {
 		t.Fatal("bar must be nested under customisation")
 	}
+	if r, ok := find(desktopPrefix + "lockscreen"); !ok || r.depth != 1 {
+		t.Fatal("lockscreens must be directly accessible under customisation")
+	}
 	a.toggleNavGroup("more-components")
 	if r, ok := find(desktopPrefix + "settings"); !ok || r.depth != 2 {
 		t.Fatal("extra category must be nested")
