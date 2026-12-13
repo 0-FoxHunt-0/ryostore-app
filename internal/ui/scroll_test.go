@@ -12,7 +12,28 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 )
+
+func TestMapScrollDeltaLithicNotch(t *testing.T) {
+	// Discrete Wayland notch (~150) → 120dp.
+	got := mapScrollDelta(150, 1, false)
+	want := float32(tokens.SizeRowListWheelNotch)
+	if got != want {
+		t.Fatalf("wayland notch = %v, want %v", got, want)
+	}
+	// Continuous trackpad deltas stay 1:1 in dp.
+	if got := mapScrollDelta(10, 1, false); got != 10 {
+		t.Fatalf("trackpad = %v, want 10", got)
+	}
+	if got := mapScrollDelta(10, 1.25, false); got != 12.5 {
+		t.Fatalf("trackpad scaled = %v, want 12.5", got)
+	}
+	// X11 discrete notch is 10 units.
+	if got := mapScrollDelta(10, 1, true); got != want {
+		t.Fatalf("x11 notch = %v, want %v", got, want)
+	}
+}
 
 func TestListsClickableAndScrollFast(t *testing.T) {
 	a := storefrontFixture(t)
@@ -43,11 +64,14 @@ func TestListsClickableAndScrollFast(t *testing.T) {
 	frame()
 	before := a.creatorList.Position
 	r.Queue(pointer.Event{Kind: pointer.Move, Position: f32.Pt(500, 300), Source: pointer.Mouse})
+	// Continuous 10px step maps 1:1 under Lithic (not a discrete notch).
+	// Notch mapping is covered by TestMapScrollDeltaLithicNotch; this list may
+	// be too short in CI for a full 120dp notch travel to show up in Position.
 	r.Queue(pointer.Event{Kind: pointer.Scroll, Position: f32.Pt(500, 300), Source: pointer.Mouse, Scroll: f32.Pt(0, 10)})
 	frame()
 	frame()
 	moved := (a.creatorList.Position.First-before.First)*10000 + a.creatorList.Position.Offset - before.Offset
-	if moved < 10*scrollGain-2 {
-		t.Fatalf("scrolled %d px for a 10 px wheel step, want about %d", moved, 10*scrollGain)
+	if moved < 8 {
+		t.Fatalf("scrolled %d px for a 10 px wheel step, want about 10", moved)
 	}
 }

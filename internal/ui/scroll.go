@@ -3,22 +3,46 @@ package ui
 import (
 	"image"
 	"math"
+	"os"
 
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 )
 
-// scrollGain multiplies wheel and trackpad travel: Gio passes a touchpad's
-// small deltas through unscaled, which feels slow on a laptop.
-const scrollGain = 3
+// Lithic RowList maps discrete wheel notches to SizeRowListWheelNotch (120dp)
+// and continuous trackpad deltas 1:1. Match that here so Ryostore and Settings
+// feel the same. See docs/lithic kit/rowlist.go mapRowListScroll.
+const (
+	scrollNotchWayland   = 150
+	scrollNotchX11       = 10
+	scrollNotchTolerance = .5
+)
 
-// scrollList lays out a vertical list whose scrolling is scrollGain times
-// faster. A pass-through handler over the list takes the wheel events (its
-// range is unbounded, so the list's own gesture gets none) and moves the
-// offset itself; presses and clicks pass through to the widgets beneath.
+var scrollOnX11 = os.Getenv("WAYLAND_DISPLAY") == ""
+
+// mapScrollDelta converts a Gio scroll delta into list offset pixels using the
+// Lithic notch policy. Discrete notches land at SizeRowListWheelNotch dp;
+// continuous motion (trackpad) maps 1:1 in dp.
+func mapScrollDelta(delta, pixelsPerDP float32, x11 bool) float32 {
+	notchSize := float32(scrollNotchWayland)
+	if x11 {
+		notchSize = scrollNotchX11
+	}
+	notches := float32(math.Round(float64(delta / notchSize)))
+	if notches != 0 && float32(math.Abs(float64(delta-notches*notchSize))) <= scrollNotchTolerance {
+		return notches * float32(tokens.SizeRowListWheelNotch) * pixelsPerDP
+	}
+	return delta * pixelsPerDP
+}
+
+// scrollList lays out a vertical list with Lithic-aligned wheel travel. A
+// pass-through handler over the list takes the wheel events (its range is
+// unbounded, so the list's own gesture gets none) and moves the offset
+// itself; presses and clicks pass through to the widgets beneath.
 func (a *App) scrollList(gtx layout.Context, l *layout.List, n int, w layout.ListElement) layout.Dimensions {
 	if l.Axis == layout.Vertical {
 		moved := 0
@@ -28,7 +52,7 @@ func (a *App) scrollList(gtx layout.Context, l *layout.List, n int, w layout.Lis
 				break
 			}
 			if e, ok := ev.(pointer.Event); ok && e.Kind == pointer.Scroll {
-				moved += int(math.Round(float64(e.Scroll.Y) * scrollGain))
+				moved += int(math.Round(float64(mapScrollDelta(e.Scroll.Y, gtx.Metric.PxPerDp, scrollOnX11))))
 			}
 		}
 		if moved != 0 {
