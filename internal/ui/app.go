@@ -89,6 +89,7 @@ type App struct {
 	desktopResult                                  chan desktopInstallResult
 	desktopMessage                                 string
 	desktopMessageBad                              bool
+	windowFocused                                  atomic.Bool
 	collapsedGroups                                map[string]bool
 	navGroupMotion                                 map[string]*anim.Tween
 	promoDeadline                                  time.Time
@@ -403,11 +404,14 @@ func Run() error {
 
 func (a *App) loop() error {
 	var ops op.Ops
+	stopHeartbeat := a.startUnfocusedHeartbeat()
+	defer stopHeartbeat()
 	for {
 		switch e := a.win.Event().(type) {
 		case app.DestroyEvent:
 			return e.Err
 		case app.ConfigEvent:
+			a.windowFocused.Store(e.Config.Focused)
 			kit.SetFocused(e.Config.Focused)
 		case app.FrameEvent:
 			a.consumeAsync()
