@@ -35,6 +35,14 @@ Scope {
 
     // shared helpers from shell.qml (window geometry poller, wallpaper lookup)
     property var hub: null
+    property bool enhancedCustomization: false
+    readonly property var enhancement: enhancedLoader.item
+    Loader {
+        id: enhancedLoader
+        active: root.settingsReady && root.enhancedCustomization && !!root.hub?.supportsEnhancement
+            && (root.dockEnabled || root.hub.dockUsers === 0)
+        source: active ? root.hub.enhancementSource : ""
+    }
     property bool dockEnabled: true      // false = no Dock at all (settings window stays available)
     property bool settingsEnabled: true  // false = keep the System Settings window closed
     property bool desktopIcons: true     // show files, folders and .desktop shortcuts from the XDG Desktop directory
@@ -1500,6 +1508,17 @@ Scope {
                         title: I18n.tr("Dock")
                         subtitle: I18n.tr("Show the Dock at the bottom of the screen")
                         SSwitch { t: pal; checked: root.dockEnabled; onToggled: v => root.dockEnabled = v }
+                    }
+                    SRow {
+                        t: pal
+                        visible: !!root.hub?.supportsEnhancement
+                        title: "Enhanced customization"
+                        subtitle: enhancedLoader.status === Loader.Error ? "Enhanced Dock unavailable. Using the standard Dock." : "Use a customizable Dock with Launchpad. Spotlight stays your launcher."
+                        SSwitch {
+                            t: pal
+                            checked: root.enhancedCustomization
+                            onToggled: v => root.enhancedCustomization = v
+                        }
                     }
                     SRow {
                         t: pal
@@ -4315,6 +4334,7 @@ Scope {
     }
 
     function resetSettings() {
+        enhancedCustomization = false;
         dockEnabled = true;
         settingsEnabled = true;
         if (bar) {
@@ -4337,7 +4357,7 @@ Scope {
     }
 
     // ── settings persistence (~/.config/macdock/settings.json) ──
-    readonly property string settingsSig: [dockEnabled, settingsEnabled, desktopIcons, desktopIconSize, iconSize, magnification, magnificationEnabled, spacing, margin,
+    readonly property string settingsSig: [enhancedCustomization, dockEnabled, settingsEnabled, desktopIcons, desktopIconSize, iconSize, magnification, magnificationEnabled, spacing, margin,
         cornerRadius, darkMode, appearanceMode, glassOpacity, glassBlur, glassLiquid, dockStyle, wallpaperPath, String(accent), fontFamily, hideMode, hideDelay, monitor,
         showTrash, showLabels, showIndicators, bounceOnLaunch, showThumbs, windowCapture, glassLive, iconTint, iconTintColor, iconTintStrength].join("|")
     property bool settingsReady: false
@@ -4348,7 +4368,7 @@ Scope {
 
     function saveSettings() {
         var o = {
-            dockEnabled: dockEnabled, settingsEnabled: settingsEnabled, desktopIcons: desktopIcons, desktopIconSize: desktopIconSize, iconSize: iconSize, magnification: magnification, magnificationEnabled: magnificationEnabled,
+            enhancedCustomization: enhancedCustomization, dockEnabled: dockEnabled, settingsEnabled: settingsEnabled, desktopIcons: desktopIcons, desktopIconSize: desktopIconSize, iconSize: iconSize, magnification: magnification, magnificationEnabled: magnificationEnabled,
             spacing: spacing, margin: margin, cornerRadius: cornerRadius,
             darkMode: darkMode, appearanceMode: appearanceMode, glassOpacity: glassOpacity, dockStyle: dockStyle, wallpaperPath: wallpaperPath, glassDebug: glassDebug,
             glassRim: glassRim, glassGrain: glassGrain, glassLiquid: glassLiquid, glassBlur: glassBlur,
@@ -4364,6 +4384,7 @@ Scope {
 
     function applySettings(o) {
         if (!o || typeof o !== "object") return;
+        root.enhancedCustomization = o.enhancedCustomization === true;
         var keys = ["dockEnabled", "settingsEnabled", "desktopIcons", "desktopIconSize", "iconSize", "magnification", "magnificationEnabled", "spacing", "margin", "cornerRadius",
                     "darkMode", "appearanceMode", "glassOpacity", "dockStyle", "wallpaperPath", "glassDebug", "glassRim", "glassGrain", "glassLiquid", "glassBlur", "accent", "fontFamily", "hideMode", "hideDelay", "monitor",
                     "showTrash", "showLabels", "showIndicators", "bounceOnLaunch", "showThumbs", "windowCapture", "glassLive", "iconTint", "iconTintColor", "iconTintStrength"];
@@ -5019,7 +5040,7 @@ Scope {
     readonly property var dockWindows: dockVariants.instances    // Ryoku: each output's Dock window, for the dock contract's `surface`
     Variants {
         id: dockVariants
-        model: (root.settingsReady && root.dockEnabled) ? Quickshell.screens : []
+        model: (root.settingsReady && root.dockEnabled && !root.enhancement) ? Quickshell.screens : []
 
         PanelWindow {
             id: win

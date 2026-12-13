@@ -1,6 +1,6 @@
 id = "gokko"
 name = "Gokko"
-version = "0.6.1"
+version = "0.6.2"
 summary = "macOS-inspired Liquid Glass subshell"
 description = """Based on MacShell by Rickky (0-ss). Menu bar, Control Center, Dock, Spotlight, clipboard, window switcher, wallpaper picker, volume popup, lock screen and desktop widgets, each selectable on its own."""
 license = "MIT"
