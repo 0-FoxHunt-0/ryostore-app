@@ -50,6 +50,22 @@ class ComponentContract(unittest.TestCase):
         self.assertNotIn("nmcli", host)
         self.assertNotIn("bluetoothctl", host)
 
+    def test_settings_only_exposes_supported_pages(self):
+        dock = (ITEM / "qml/macshell/MacDock.qml").read_text()
+        sidebar = dock.split("readonly property var panes: [", 1)[1].split("readonly property var filtered:", 1)[0]
+        pages = re.findall(r'id: "([^"]+)"', sidebar)
+        self.assertEqual(pages, ["general", "appearance", "wallpaper", "displays", "dock",
+                                "menubar", "controlcenter", "notifications", "sound", "focus",
+                                "mouse", "trackpad", "apps", "about"])
+        about = dock.split("id: paneAbout", 1)[1]
+        self.assertNotIn('title: I18n.tr("Open configuration folder")', about)
+        self.assertNotIn('title: I18n.tr("Configuration")', about)
+        bar = (ITEM / "qml/macshell/MacBar.qml").read_text()
+        self.assertNotIn('root.openSettings("wifi")', bar)
+        self.assertNotIn('root.openSettings("bluetooth")', bar)
+        desktop = (ITEM / "qml/macshell/Desktop.qml").read_text()
+        self.assertNotIn('openPrefs("widgets")', desktop)
+
     def test_upstream_files_never_name_the_compositor(self):
         banned = re.compile(r"^[ \t]*import[ \t]+Quickshell\.Hyprland\b|\bhyprctl\b|\bsystemctl\b", re.MULTILINE)
         comment = re.compile(r"//[^\n]*")

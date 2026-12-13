@@ -7369,27 +7369,6 @@ Scope {
                             font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 12
                         }
 
-                        Rectangle { width: parent.width; height: 1; color: pp.sep }
-                        Item {
-                            width: parent.width; height: 30
-                            Rectangle {
-                                anchors.fill: parent; radius: 12
-                                color: root.accent
-                                visible: wsa.containsMouse
-                            }
-                            Text {
-                                x: 10; anchors.verticalCenter: parent.verticalCenter
-                                text: I18n.tr("Wi-Fi Settings\u2026")
-                                color: wsa.containsMouse ? "white" : pp.fg
-                                font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 13
-                            }
-                            MouseArea {
-                                id: wsa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                onClicked: { ui.pop = ""; root.openSettings("wifi"); }
-                            }
-                        }
                     }
                 }
 
@@ -7678,27 +7657,6 @@ Scope {
                             font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 12
                         }
 
-                        Rectangle { width: parent.width; height: 1; color: pp.sep }
-                        Item {
-                            width: parent.width; height: 30
-                            Rectangle {
-                                anchors.fill: parent; radius: 8
-                                color: root.accent
-                                visible: bsa.containsMouse
-                            }
-                            Text {
-                                x: 10; anchors.verticalCenter: parent.verticalCenter
-                                text: I18n.tr("Bluetooth Settings\u2026")
-                                color: bsa.containsMouse ? "white" : pp.fg
-                                font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 13
-                            }
-                            MouseArea {
-                                id: bsa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                onClicked: { ui.pop = ""; root.openSettings("bluetooth"); }
-                            }
-                        }
                     }
                 }
 
