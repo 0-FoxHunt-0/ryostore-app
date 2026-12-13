@@ -1567,7 +1567,7 @@
       "description": "Based on MacShell by Rickky (0-ss). Menu bar, Control Center, Dock, Spotlight, clipboard, window switcher, wallpaper picker, volume popup, lock screen and desktop widgets, each selectable on its own.",
       "id": "gokko",
       "manifest": "manifest.json",
-      "manifestSha256": "91ff8bca8ba81c3908f9b7ec652fed3ec81aaeefb8e2a6f9cce0e452d4e64fbb",
+      "manifestSha256": "7373c40d5890cf8af97443897266c889c8b17ea3210543d6e83f4da7f34342cd",
       "metadata": {
         "resourceDelta": {
           "cpuPct": 0.15,
@@ -1584,12 +1584,12 @@
       "origin": "upstream",
       "parts": {
         "bar": {
-          "bytes": 4130821,
+          "bytes": 4132047,
           "files": 77,
           "name": "MacShell"
         },
         "clipboard/gokko-clipboard": {
-          "bytes": 4131467,
+          "bytes": 4132693,
           "files": 77,
           "name": "MacShell Clipboard"
         },
@@ -1634,22 +1634,22 @@
           "name": "Yellow"
         },
         "desktop": {
-          "bytes": 8932079,
+          "bytes": 8933305,
           "files": 201,
           "name": "MacShell"
         },
         "desktopWidgets/gokko-widgets": {
-          "bytes": 4138942,
+          "bytes": 4140168,
           "files": 80,
           "name": "MacShell Widgets"
         },
         "dock/gokko-dock": {
-          "bytes": 4131535,
+          "bytes": 4132761,
           "files": 77,
           "name": "MacShell Dock"
         },
         "launcher/gokko-spotlight": {
-          "bytes": 4132361,
+          "bytes": 4133587,
           "files": 78,
           "name": "MacShell Spotlight"
         },
@@ -1659,12 +1659,12 @@
           "name": "MacShell Lock Screen"
         },
         "osd/gokko-osd": {
-          "bytes": 4131664,
+          "bytes": 4132890,
           "files": 77,
           "name": "MacShell Volume and Brightness"
         },
         "overview/gokko-switcher": {
-          "bytes": 4131512,
+          "bytes": 4132738,
           "files": 77,
           "name": "MacShell Window Switcher"
         },
@@ -1754,12 +1754,12 @@
           "name": "Yellow Light"
         },
         "sidebar/gokko-control-center": {
-          "bytes": 4131828,
+          "bytes": 4133054,
           "files": 77,
           "name": "MacShell Control Center"
         },
         "wallpaperPicker/gokko-wallpapers": {
-          "bytes": 4131511,
+          "bytes": 4132737,
           "files": 77,
           "name": "MacShell Wallpapers"
         }
