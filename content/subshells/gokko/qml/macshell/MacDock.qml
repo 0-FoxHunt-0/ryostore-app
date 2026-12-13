@@ -4170,11 +4170,7 @@ Scope {
                     Repeater {
                         model: [
                             { img: "assets/credits/aethctl.png", name: "aethctl", gh: "aethctl",
-                              role: "Creator of Enhanced Customization - Ryoku integration, Dock enhancements, widgets, Launchpad and Liquid Glass" },
-                            { img: "assets/credits/0-ss.jpg", name: "Rickky", gh: "0-ss",
-                              role: "Owner — the menu bar, the Dock, the Liquid Glass the widgets and more... The one who actually knew what he was doing" },
-                            { img: "assets/credits/vsoultann.png", name: "vSuol", gh: "vsoultann",
-                              role: "Contributors — improved the Settings app, and most of the bugs you would find" }
+                              role: "Creator of Enhanced Customization - Ryoku integration, Dock enhancements, widgets, Launchpad and Liquid Glass" }
                         ]
                         delegate: Item {
                             id: cr
@@ -4218,7 +4214,7 @@ Scope {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     topPadding: 4
-                    text: "Based on MacShell by Rickky and contributors.\nAdapted for Ryoku."
+                    text: "Based on MacShell by Rickky, vSuol and contributors.\nAdapted for Ryoku."
                     color: pal.text3; font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 11
                 }
 
