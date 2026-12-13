@@ -7,7 +7,7 @@ Ryoku Hub, or all together as Desktop > Subshells > MacShell (`gokko-default`).
 
 MacShell 0.6.2 retains the existing `gokko` installation ID so upgrades preserve user settings.
 
-Enhanced Customization is optional and requires a compatible Ryoku core that provides the Gokko enhancement module. It adds a modular Dock, configurable app folders, Launchpad with a bottom-left hot corner, music and additional widget designs. Spotlight remains the primary launcher. On older Ryoku builds, the standard MacShell components remain available.
+Enhanced Customization is optional and included in the MacShell package. It adds a modular Dock, configurable app folders, Launchpad with a bottom-left hot corner, music and additional widget designs. Spotlight remains the primary launcher. No MacShell-specific Ryoku core patch is required.
 
 [Desktop and Launchpad screenshots](screenshots/README.md).
 
@@ -67,5 +67,5 @@ See [tests/README.md](tests/README.md) and [tests/validation.md](tests/validatio
 
 ## Credits
 
-MacShell by Rickky (0-ss) and contributors, MIT. See [LICENSE](LICENSE),
+MacShell by Rickky (0-ss) and contributors, MIT. Enhanced Customization and its bundled Ryoku helpers are GPL-3.0; see [enhanced module licences](qml/gokko/enhanced/LICENSE). See [LICENSE](LICENSE),
 [NOTICE](NOTICE) and [PROVENANCE.txt](PROVENANCE.txt).

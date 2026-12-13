@@ -13,6 +13,23 @@ class ComponentContract(unittest.TestCase):
         self.item = tomllib.loads((ITEM / "item.toml").read_text())
         self.integration = json.loads((ITEM / "data/upstream/integration.json").read_text())
 
+    def test_enhancement_is_owned_by_the_full_catalogue_bundle(self):
+        manifest = json.loads((ITEM / "manifest.json").read_text())
+        runtime = (ITEM / "qml/gokko/runtime/Runtime.qml").read_text()
+        self.assertIn('Qt.resolvedUrl("../enhanced/Enhanced.qml")', runtime)
+        self.assertNotIn("Shells.gokkoEnhancement", runtime)
+        module = ITEM / "qml/gokko/enhanced"
+        installed = set(manifest["parts"]["desktop"]["files"])
+        for file in module.iterdir():
+            if file.is_file():
+                self.assertIn(str(file.relative_to(ITEM)), installed)
+            if file.suffix == ".qml":
+                self.assertNotIn('import "../../../', file.read_text())
+                self.assertNotIn('Bus.call("weather.city"', file.read_text())
+        self.assertIn("singleton CityWeather 1.0 CityWeather.qml", (module / "qmldir").read_text())
+        self.assertTrue((module / "LICENSE").is_file())
+        self.assertTrue((module / "LICENSE-MacShell").is_file())
+
     def test_every_part_has_its_entry(self):
         shell = self.item["shell"]
         self.assertNotEqual(shell["entry"], shell["barEntry"])

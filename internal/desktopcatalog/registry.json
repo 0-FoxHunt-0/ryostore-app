@@ -1564,10 +1564,10 @@
     {
       "accent": "#9db4fd",
       "author": "Rickky (0-ss), aethctl, Ryoku Team",
-      "description": "macOS-inspired desktop with Liquid Glass, Spotlight, Control Center and desktop widgets. Optional Enhanced Customization on compatible Ryoku builds adds a customizable Dock, app folders, Launchpad, hot corner and music widgets.",
+      "description": "macOS-inspired desktop with Liquid Glass, Spotlight, Control Center and desktop widgets. Optional bundled Enhanced Customization adds a customizable Dock, app folders, Launchpad, hot corner and music widgets.",
       "id": "gokko",
       "manifest": "manifest.json",
-      "manifestSha256": "3b01666cc676f35b3a91ce99502316a2089b6053ef6d02a9875c0d8a18000638",
+      "manifestSha256": "256798a3cd1279352b7d6f821f5b6a00c66338a6d0d3b393296731723ee78585",
       "metadata": {
         "resourceDelta": {
           "cpuPct": 0.15,
@@ -1584,12 +1584,12 @@
       "origin": "upstream",
       "parts": {
         "bar": {
-          "bytes": 4125614,
+          "bytes": 4125621,
           "files": 77,
           "name": "MacShell"
         },
         "clipboard/gokko-clipboard": {
-          "bytes": 4126260,
+          "bytes": 4126267,
           "files": 77,
           "name": "MacShell Clipboard"
         },
@@ -1634,22 +1634,22 @@
           "name": "Yellow"
         },
         "desktop": {
-          "bytes": 23024118,
-          "files": 204,
+          "bytes": 23554777,
+          "files": 285,
           "name": "MacShell"
         },
         "desktopWidgets/gokko-widgets": {
-          "bytes": 4133735,
+          "bytes": 4133742,
           "files": 80,
           "name": "MacShell Widgets"
         },
         "dock/gokko-dock": {
-          "bytes": 4126328,
+          "bytes": 4126335,
           "files": 77,
           "name": "MacShell Dock"
         },
         "launcher/gokko-spotlight": {
-          "bytes": 4127154,
+          "bytes": 4127161,
           "files": 78,
           "name": "MacShell Spotlight"
         },
@@ -1659,12 +1659,12 @@
           "name": "MacShell Lock Screen"
         },
         "osd/gokko-osd": {
-          "bytes": 4126457,
+          "bytes": 4126464,
           "files": 77,
           "name": "MacShell Volume and Brightness"
         },
         "overview/gokko-switcher": {
-          "bytes": 4126305,
+          "bytes": 4126312,
           "files": 77,
           "name": "MacShell Window Switcher"
         },
@@ -1754,12 +1754,12 @@
           "name": "Yellow Light"
         },
         "sidebar/gokko-control-center": {
-          "bytes": 4126621,
+          "bytes": 4126628,
           "files": 77,
           "name": "MacShell Control Center"
         },
         "wallpaperPicker/gokko-wallpapers": {
-          "bytes": 4126304,
+          "bytes": 4126311,
           "files": 77,
           "name": "MacShell Wallpapers"
         }
