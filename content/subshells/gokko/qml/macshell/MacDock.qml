@@ -1578,16 +1578,7 @@ Scope {
                             onPicked: i => { if (root.bar) root.bar.barStyle = (i === 1 ? "liquid" : "blur"); }
                         }
                     }
-                    SRow {
-                        t: pal
-                        title: I18n.tr("Liquid Glass bar")
-                        subtitle: I18n.tr("The menu bar strip itself is Liquid Glass, refracting the wallpaper and windows under it (needs Apple Liquid Glass style)")
-                        SSwitch {
-                            t: pal
-                            checked: root.bar ? root.bar.barGlass : true
-                            onToggled: v => { if (root.bar) root.bar.barGlass = v; }
-                        }
-                    }
+
                 }
 
                 SCard {
@@ -1703,23 +1694,6 @@ Scope {
                                 t: pal; text: I18n.tr("Clear")
                                 onClicked: { if (root.bar) root.bar.barCustomLogoPath = ""; }
                             }
-                        }
-                    }
-                }
-
-                SCard {
-                    t: pal
-                    SRow {
-                        t: pal
-                        title: I18n.tr("Bar background")
-                        subtitle: I18n.tr("A separate layer (macbarbg) so Hyprland can blur it. Needs: layerrule = blur, macbarbg")
-                        SSlider {
-                            t: pal
-                            from: 0; to: 0.6; stepSize: 0.01
-                            value: root.bar ? root.bar.barBgOpacity : 0.10
-                            leftLabel: I18n.tr("Hidden"); rightLabel: I18n.tr("Tinted")
-                            resetValue: 0.10
-                            onMoved: v => { if (root.bar) root.bar.barBgOpacity = v; }
                         }
                     }
                 }

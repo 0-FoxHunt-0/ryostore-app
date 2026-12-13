@@ -12,12 +12,8 @@
 //   layerrule  = blur, macspot          (Spotlight is its own layer; the bar itself needs no blur rule)
 //   layerrule  = noanim, macosd         (the volume / brightness popup is its own Overlay layer so it shows above fullscreen windows; optional)
 //   layerrule  = ignorealpha 0.05, macspot
-//   # the bar's background is its own layer ("macbarbg", under the bar): blur it with Hyprland like this
-//   layerrule  = blur, macbarbg
-//   layerrule  = ignorealpha 0.05, macbarbg
 // Hyprland (Lua):
 //   hl.layer_rule({ name = "macspot", match = { namespace = "macspot" }, blur = true, ignore_alpha = 0.05, no_anim = true })
-//   hl.layer_rule({ name = "macbarbg", match = { namespace = "macbarbg" }, blur = true, ignore_alpha = 0.05, no_anim = true })
 //
 // Optional tools used by the Control Center:
 //   nmcli (Wi-Fi / VPN / Ethernet), pactl (audio device routing), hyprctl (keyboard layouts), pw-dump (privacy dots),
@@ -343,8 +339,8 @@ Scope {
     property bool gamingAutoActive: false
     readonly property bool gaming: gamingMode || gamingAutoActive
     property bool ccMigGame: false            // one-time: add the Game Mode tile to an existing Control Center layout
-    property bool barGlass: true              // the bar strip itself is Liquid Glass (needs barStyle "liquid")
-    property real barBgOpacity: 0.10          // fill of the separate "macbarbg" layer (0 = layer hidden). Must stay above the layerrule's ignore_alpha (0.05) for Hyprland to blur it
+    property bool barGlass: false             // legacy setting retained for config compatibility
+    property real barBgOpacity: 0             // legacy setting retained for config compatibility
     property bool glassRealtime: false        // live-capture every window all the time; off by default now that popovers refract a screen snapshot       // keep every window capture live all the time (no wallpaper-first delay when a popover opens)
     // Animated wallpaper inside the Liquid Glass (bar, Dock, widgets, Settings): OFF by default. Off = no video decoder exists at all and the
     // glass refracts a still frame of the wallpaper (the wallpaper itself still plays through mpvpaper). On = the glass plays a small
@@ -4180,7 +4176,7 @@ Scope {
     }
     function resetSettings() {
         barEnabled = true;
-        darkMode = true; appearanceMode = "dark"; accent = "#0a84ff"; fontFamily = "Open Runde"; glassOpacity = 0.42; glassBlur = 5; barBgOpacity = 0.10; glassRealtime = false; liveWallGlass = false;
+        darkMode = true; appearanceMode = "dark"; accent = "#0a84ff"; fontFamily = "Open Runde"; glassOpacity = 0.42; glassBlur = 5; barBgOpacity = 0; barGlass = false; glassRealtime = false; liveWallGlass = false;
         barStyle = "liquid"; use24h = true; showDate = true; showSeconds = false; showBatteryPercent = true;
         showTray = true; showSearch = true;
         spotlightEnabled = true; ccEnabled = true; notificationsEnabled = true; clockAppEnabled = true; ccStyle = "tiles";
@@ -4972,37 +4968,6 @@ Scope {
             required property var modelData
             ScreenGeom { id: screenGeo; screen: perScreen.modelData }
 
-        // ═════════ the bar's background lives in its OWN layer (namespace "macbarbg") ═════════
-        // Hyprland blurs a whole layer or none of it, and the bar window also carries the popovers, so the bar strip is a separate
-        // layer just under the bar: it paints a translucent fill (Settings → Menu Bar → Bar background) and takes no input.
-        // Blur it with:  layerrule = blur, macbarbg   +   layerrule = ignorealpha 0.05, macbarbg
-        PanelWindow {
-            id: barBgWin
-            screen: perScreen.modelData
-            // Always mapped. Hyprland stacks layers of the same level by the time they were mapped, so a blur layer that was only
-            // shown once the opacity went above 0 got mapped AFTER the bar and ended up on top of it: its blur then covered the
-            // whole bar (icons and text included). Mapped from the start (declared before the bar) it stays under it. With the
-            // fill off it shrinks to 1 px and stays fully transparent, so nothing is blurred.
-            visible: true
-            readonly property bool fillOn: root.barEnabled && root.barBgOpacity > 0.001
-            anchors { left: true; right: true; top: true }
-            implicitHeight: fillOn ? root.barH : 1
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            mask: Region { }
-
-            WlrLayershell.namespace: "macbarbg"
-            // Top, not Bottom: on Bottom it sat under the windows, so it only ever blurred the wallpaper — over a
-            // window there was nothing behind it to blur. It is declared before the bar itself, so it stacks under it.
-            WlrLayershell.layer: WlrLayer.Top
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-            Rectangle {
-                anchors.fill: parent
-                color: !barBgWin.fillOn ? "transparent" : Qt.rgba(0.10, 0.10, 0.11, root.barBgOpacity)
-            }
-        }
-
         PanelWindow {
             id: win
             property var modelData: perScreen.modelData
@@ -5295,7 +5260,7 @@ Scope {
                     sourceComponent: backdropComp
                     onLoaded: {
                         item.region = Qt.binding(function () { return ui.glassRect; });
-                        item.needed = Qt.binding(function () { return ui.anyVisible || root.barGlass || levelOsd.visible || ui.pop !== ""; });
+                        item.needed = Qt.binding(function () { return ui.anyVisible || levelOsd.visible || ui.pop !== ""; });
                     }
                 }
                 // ── Layered glass, cheaply: one snapshot of the WHOLE screen (wallpaper, widgets, every window and layer) ──
@@ -5517,7 +5482,7 @@ Scope {
                                     id: sv
                                     anchors.fill: parent
                                     placeholder: root.darkMode ? "#1e1e20" : "#f2f2f7"
-                                    glassOn: ui.anyVisible || root.barGlass || levelOsd.visible || spotWin.openish || swWin.visible || wpWin.visible
+                                    glassOn: ui.anyVisible || levelOsd.visible || spotWin.openish || swWin.visible || wpWin.visible
                                     want: gw.tl
                                     // While a screen recording / screen share runs the window captures sit out (root.captureQuiet). `hush` follows it
                                     // with a random 0.6 s spread, so dozens of captures never start or stop in the same instant (that burst, with a
@@ -5559,10 +5524,9 @@ Scope {
                                     }
                                     // single captures: hidden backdrops stay warm once a second (their window goes live the moment it opens);
                                     // while recording only a backdrop that is actually on screen refreshes, slowly
-                                    // Where glass is on screen (a popover, the OSD, Spotlight, the liquid bar strip) the picture refreshes at 4 Hz as
+                                    // Where glass is on screen (a popover, the OSD, Spotlight) the picture refreshes at 4 Hz as
                                     // before; windows that no glass is looking at stay warm at 0.7 Hz (their stream starts the moment glass opens).
                                     readonly property bool busy: ui.anyVisible || levelOsd.visible || spotWin.openish || swWin.visible || wpWin.visible
-                                                                 || (root.barGlass && gw.y < root.barH + 40)
                                     Timer {
                                         interval: sv.hush ? 1500 : (bd.hostShown ? (sv.busy ? 250 : 1500) : 1000); repeat: true
                                         running: !root.captureHeld && !sv.wantLive && sv.armed
@@ -5664,50 +5628,6 @@ Scope {
                     x: 0; y: 0
                     width: ui.width
                     height: (ui.pop !== "" && ui.pop !== "spot") ? ui.height : (root.barEnabled ? root.barH : 0)
-                }
-
-                // Liquid Glass menu bar strip: the bar itself refracts the live backdrop (wallpaper + windows), like the popovers.
-                // Settings → Menu Bar → "Liquid Glass bar". Sits under every bar item.
-                LGlass {
-                    id: barGlassStrip
-                    visible: root.barEnabled && root.barGlass && root.liquidActive
-                    x: 0; y: 0
-                    width: ui.width
-                    height: root.barH
-                    backdrop: ui.glassSrc
-                    shaderUrl: root.glassShaderUrl
-                    liquid: root.liquidActive
-                    dark: !root.barTextDark
-                    bx: 0; by: 0
-                    cornerR: 0
-                    tint: root.glassOpacity * 0.6
-                    thickness: 16
-                    strength: 0.9 * root.glassLiquid
-                    rim: root.glassRim
-                    grain: root.glassGrain
-                    blur: root.glassBlur
-                    debug: root.glassDebug
-                    onShaderError: root.glassState = "failed"
-                }
-
-                // Feather: when the bar is completely clear (no glass, no fill) a soft, small fade just behind it keeps the text readable.
-                Rectangle {
-                    id: barFeather
-                    readonly property bool wanted: root.barEnabled && !(root.barGlass && root.liquidActive) && root.barBgOpacity <= 0.001
-                    visible: opacity > 0.01
-                    opacity: wanted ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 200 } }
-                    x: 0; y: 0
-                    width: ui.width
-                    height: root.barH + 14
-                    readonly property color c: root.barTextDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0, 0, 0, 1)
-                    gradient: Gradient {
-                        GradientStop { position: 0.00; color: Qt.rgba(barFeather.c.r, barFeather.c.g, barFeather.c.b, 0.30) }
-                        GradientStop { position: 0.35; color: Qt.rgba(barFeather.c.r, barFeather.c.g, barFeather.c.b, 0.20) }
-                        GradientStop { position: 0.65; color: Qt.rgba(barFeather.c.r, barFeather.c.g, barFeather.c.b, 0.08) }
-                        GradientStop { position: 0.85; color: Qt.rgba(barFeather.c.r, barFeather.c.g, barFeather.c.b, 0.02) }
-                        GradientStop { position: 1.00; color: Qt.rgba(barFeather.c.r, barFeather.c.g, barFeather.c.b, 0.0) }
-                    }
                 }
 
                 // click-away layer (under the popovers and the bar)

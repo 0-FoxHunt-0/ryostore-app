@@ -66,6 +66,17 @@ class ComponentContract(unittest.TestCase):
         desktop = (ITEM / "qml/macshell/Desktop.qml").read_text()
         self.assertNotIn('openPrefs("widgets")', desktop)
 
+    def test_menu_bar_has_no_background_surface(self):
+        bar = (ITEM / "qml/macshell/MacBar.qml").read_text()
+        self.assertNotIn("id: barGlassStrip", bar)
+        self.assertNotIn("id: barBgWin", bar)
+        self.assertNotIn("id: barFeather", bar)
+        self.assertNotIn("root.barGlass", bar)
+        self.assertIn('color: "transparent"', bar.split("id: barBg", 1)[1].split("MouseArea", 1)[0])
+        dock = (ITEM / "qml/macshell/MacDock.qml").read_text()
+        self.assertNotIn('title: I18n.tr("Liquid Glass bar")', dock)
+        self.assertNotIn('title: I18n.tr("Bar background")', dock)
+
     def test_upstream_files_never_name_the_compositor(self):
         banned = re.compile(r"^[ \t]*import[ \t]+Quickshell\.Hyprland\b|\bhyprctl\b|\bsystemctl\b", re.MULTILINE)
         comment = re.compile(r"//[^\n]*")
