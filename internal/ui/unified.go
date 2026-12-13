@@ -1406,12 +1406,44 @@ func (a *App) desktopInstalled(gtx layout.Context) layout.Dimensions {
 	if len(allItems) != len(a.desktopReceipts) {
 		countLabel = fmt.Sprintf("%d of %d installed collections", len(allItems), len(a.desktopReceipts))
 	}
+	if a.desktopJob != "" {
+		countLabel = a.desktopJobText()
+	}
+	updateText, updateEnabled := a.desktopUpdateAllControl()
 
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, label(a.theme, 12, countLabel, colors.subtle).Layout),
-				layout.Rigid(button(a.theme, &a.receiptRefresh, "Refresh", false).Layout))
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					children := []layout.FlexChild{}
+					if updateText != "" {
+						children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if a.desktopUpdateAll.Clicked(gtx) {
+								a.updateAllDesktop()
+							}
+							btnGTX := gtx
+							if !updateEnabled {
+								btnGTX = gtx.Disabled()
+							}
+							return button(a.theme, &a.desktopUpdateAll, updateText, true).Layout(btnGTX)
+						}))
+						children = append(children, layout.Rigid(layout.Spacer{Width: 8}.Layout))
+					}
+					children = append(children, layout.Rigid(button(a.theme, &a.receiptRefresh, "Refresh", false).Layout))
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+				}),
+			)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if a.desktopMessage == "" || a.desktopJob != "" {
+				return layout.Dimensions{}
+			}
+			ink := colors.ok
+			if a.desktopMessageBad {
+				ink = colors.bad
+			}
+			return layout.Inset{Top: 8}.Layout(gtx, label(a.theme, 12, a.desktopMessage, ink).Layout)
 		}),
 		layout.Rigid(layout.Spacer{Height: 10}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {

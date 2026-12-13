@@ -84,9 +84,12 @@ type App struct {
 	nixCopy                                        widget.Clickable
 	desktopInstallButton                           widget.Clickable
 	desktopRemoveButton                            widget.Clickable
+	desktopUpdateAll                               widget.Clickable
 	desktopJob                                     string
 	desktopJobVerb                                 string
+	desktopJobDetail                               string
 	desktopResult                                  chan desktopInstallResult
+	desktopProgress                                chan string
 	desktopMessage                                 string
 	desktopMessageBad                              bool
 	collapsedGroups                                map[string]bool
@@ -363,6 +366,7 @@ func Run() error {
 	a.loadSetupChoices()
 	a.bootstrapResult = make(chan error, 1)
 	a.desktopResult = make(chan desktopInstallResult, 1)
+	a.desktopProgress = make(chan string, 1)
 	a.desktopReceipts, a.receiptProblems = desktopcatalog.ReadReceipts(desktopcatalog.StoreStateRoot())
 	if a.welcome {
 		a.view = viewWelcome
@@ -431,9 +435,15 @@ func (a *App) consumeAsync() {
 	default:
 	}
 	select {
+	case detail := <-a.desktopProgress:
+		a.desktopJobDetail = detail
+	default:
+	}
+	select {
 	case result := <-a.desktopResult:
 		a.desktopJob = ""
 		a.desktopJobVerb = ""
+		a.desktopJobDetail = ""
 		a.desktopReceipts, a.receiptProblems = desktopcatalog.ReadReceipts(desktopcatalog.StoreStateRoot())
 		a.desktopMessageBad = result.err != nil
 		if result.err != nil {
@@ -444,6 +454,11 @@ func (a *App) consumeAsync() {
 				a.desktopMessage = result.name + " applied."
 			case "remove":
 				a.desktopMessage = result.name + " removed."
+			case "update":
+				a.desktopMessage = fmt.Sprintf("%d components updated.", result.updated)
+				if result.skipped > 0 {
+					a.desktopMessage += fmt.Sprintf(" %d paused release(s) skipped.", result.skipped)
+				}
 			default:
 				a.desktopMessage = result.name + " installed. Click Apply to switch to it, or manage it in Ryoku Hub."
 			}

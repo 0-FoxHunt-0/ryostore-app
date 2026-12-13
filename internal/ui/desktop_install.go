@@ -2,7 +2,9 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"gioui.org/layout"
@@ -11,9 +13,12 @@ import (
 )
 
 type desktopInstallResult struct {
-	name string
-	verb string
-	err  error
+	name    string
+	verb    string
+	err     error
+	updated int
+	total   int
+	skipped int
 }
 
 type desktopActionState struct {
@@ -127,8 +132,127 @@ func (a *App) desktopJobText() string {
 		return "Applying " + a.desktopJob + "…"
 	case "remove":
 		return "Removing " + a.desktopJob + "…"
+	case "update":
+		if a.desktopJobDetail != "" {
+			return a.desktopJobDetail
+		}
+		return "Updating " + a.desktopJob + "…"
 	default:
 		return "Installing " + a.desktopJob + "…"
+	}
+}
+
+// pendingDesktopUpdates lists every installed collection whose catalogue
+// release is newer than its receipt, deduplicated and in the page's A-Z order.
+func (a *App) pendingDesktopUpdates() []desktopcatalog.Entry {
+	seen := map[string]bool{}
+	var entries []desktopcatalog.Entry
+	for _, r := range a.desktopReceipts {
+		item := a.classifyReceipt(r)
+		if !item.hasUpdate {
+			continue
+		}
+		key := item.entry.Release.ID + ":" + item.entry.Category
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		entries = append(entries, item.entry)
+	}
+	return entries
+}
+
+func (a *App) desktopUpdateCount() int {
+	return len(a.pendingDesktopUpdates())
+}
+
+// desktopUpdateTargets splits pending updates into the entries that can be
+// installed now and the releases whose download is paused.
+func (a *App) desktopUpdateTargets() (active, paused []desktopcatalog.Entry) {
+	for _, e := range a.pendingDesktopUpdates() {
+		if e.Release.DownloadPaused {
+			paused = append(paused, e)
+			continue
+		}
+		active = append(active, e)
+	}
+	return active, paused
+}
+
+// updateAllDesktop installs every pending desktop update in one job. Installs
+// stay sequential because the content helper writes shared receipt state, and
+// nothing is applied, so the active desktop does not change.
+func (a *App) desktopUpdateAllControl() (text string, enabled bool) {
+	n := a.desktopUpdateCount()
+	if n == 0 {
+		return "", false
+	}
+	text = fmt.Sprintf("Update all (%d)", n)
+	if a.desktopJob != "" && a.desktopJobVerb == "update" {
+		return "Updating…", false
+	}
+	active, _ := a.desktopUpdateTargets()
+	enabled = a.desktopJob == "" && !a.busy && a.sourceChoices().Customisations && len(active) > 0
+	return text, enabled
+}
+
+func (a *App) updateAllDesktop() {
+	if a.desktopJob != "" || a.busy || a.win == nil || !a.sourceChoices().Customisations {
+		return
+	}
+	pending := a.pendingDesktopUpdates()
+	entries, pausedEntries := a.desktopUpdateTargets()
+	if len(entries) == 0 {
+		return
+	}
+	paused := len(pausedEntries)
+	a.desktopJob = fmt.Sprintf("%d components", len(pending))
+	a.desktopJobVerb = "update"
+	a.desktopJobDetail = ""
+	a.desktopMessage = ""
+	a.desktopMessageBad = false
+	go func() {
+		var failures []string
+		updated := 0
+		for i, e := range entries {
+			a.reportDesktopProgress(fmt.Sprintf("Updating %d of %d · %s…", i+1, len(entries), e.Name))
+			if a.win != nil {
+				a.win.Invalidate()
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			err := desktopcatalog.Install(ctx, e)
+			cancel()
+			if err != nil {
+				failures = append(failures, e.Name+": "+err.Error())
+				continue
+			}
+			updated++
+		}
+		result := desktopInstallResult{
+			name:    "components",
+			verb:    "update",
+			updated: updated,
+			total:   len(pending),
+			skipped: paused,
+		}
+		if len(failures) > 0 {
+			summary := fmt.Sprintf("%d of %d components updated", updated, len(pending))
+			if paused > 0 {
+				summary += fmt.Sprintf(", %d paused skipped", paused)
+			}
+			result.err = fmt.Errorf("%s. %s", summary, strings.Join(failures, "; "))
+		}
+		a.desktopResult <- result
+		if a.win != nil {
+			a.win.Invalidate()
+		}
+	}()
+}
+
+func (a *App) reportDesktopProgress(text string) {
+	select {
+	case a.desktopProgress <- text:
+	default:
 	}
 }
 
