@@ -90,6 +90,11 @@ type App struct {
 	desktopJobDetail                               string
 	desktopResult                                  chan desktopInstallResult
 	desktopProgress                                chan string
+	desktopMeter                                   chan desktopcatalog.InstallProgress
+	desktopMeterStage                              string
+	desktopMeterDone                               int64
+	desktopMeterTotal                              int64
+	desktopMeterOn                                 bool
 	desktopMessage                                 string
 	desktopMessageBad                              bool
 	collapsedGroups                                map[string]bool
@@ -367,6 +372,7 @@ func Run() error {
 	a.bootstrapResult = make(chan error, 1)
 	a.desktopResult = make(chan desktopInstallResult, 1)
 	a.desktopProgress = make(chan string, 1)
+	a.desktopMeter = make(chan desktopcatalog.InstallProgress, 8)
 	a.desktopReceipts, a.receiptProblems = desktopcatalog.ReadReceipts(desktopcatalog.StoreStateRoot())
 	if a.welcome {
 		a.view = viewWelcome
@@ -440,10 +446,19 @@ func (a *App) consumeAsync() {
 	default:
 	}
 	select {
+	case prog := <-a.desktopMeter:
+		a.desktopMeterStage = prog.Stage
+		a.desktopMeterDone = prog.Done
+		a.desktopMeterTotal = prog.Total
+		a.desktopMeterOn = true
+	default:
+	}
+	select {
 	case result := <-a.desktopResult:
 		a.desktopJob = ""
 		a.desktopJobVerb = ""
 		a.desktopJobDetail = ""
+		a.clearDesktopMeter()
 		a.desktopReceipts, a.receiptProblems = desktopcatalog.ReadReceipts(desktopcatalog.StoreStateRoot())
 		a.desktopMessageBad = result.err != nil
 		if result.err != nil {
@@ -769,6 +784,9 @@ func (a *App) framedSheet(gtx layout.Context) layout.Dimensions {
 				})
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if strip := a.desktopJobProgressStrip(gtx, inset); strip.Size.Y > 0 {
+					return strip
+				}
 				if !a.catalogLoading && !a.scanBusy && !a.busy && !(a.statusBad && a.status != "") {
 					return layout.Dimensions{}
 				}

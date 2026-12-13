@@ -143,3 +143,53 @@ func TestDesktopInstalledRendersUpdateAll(t *testing.T) {
 		t.Fatalf("message layout collapsed: %v", d.Size)
 	}
 }
+
+func TestDesktopMeterFraction(t *testing.T) {
+	a := &App{}
+	if got := a.desktopMeterFraction(); got != -1 {
+		t.Fatalf("idle fraction = %v", got)
+	}
+	a.desktopMeterOn = true
+	a.desktopMeterDone, a.desktopMeterTotal = 25, 100
+	if got := a.desktopMeterFraction(); got != 0.25 {
+		t.Fatalf("fraction = %v", got)
+	}
+	a.desktopMeterTotal = 0
+	if got := a.desktopMeterFraction(); got != -1 {
+		t.Fatalf("indeterminate = %v", got)
+	}
+}
+
+func TestDesktopJobProgressStrip(t *testing.T) {
+	a := updateTestApp()
+	a.theme = newTheme()
+	a.desktopJob = "Fresh"
+	a.desktopJobVerb = "install"
+	a.desktopMeterOn = true
+	a.desktopMeterStage = "download"
+	a.desktopMeterDone, a.desktopMeterTotal = 3, 10
+	var ops op.Ops
+	gtx := layout.Context{
+		Ops:         &ops,
+		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Constraints{Min: image.Pt(400, 40), Max: image.Pt(400, 200)},
+	}
+	d := a.desktopJobProgressStrip(gtx, 16)
+	if d.Size.Y <= 0 {
+		t.Fatalf("strip collapsed: %v", d.Size)
+	}
+	a.desktopJobVerb = "apply"
+	ops.Reset()
+	if d := a.desktopJobProgressStrip(gtx, 16); d.Size.Y != 0 {
+		t.Fatalf("apply should hide strip: %v", d.Size)
+	}
+}
+
+func TestDesktopInstallStageLabel(t *testing.T) {
+	if got := desktopInstallStageLabel("download"); got != "Downloading" {
+		t.Fatalf("got %q", got)
+	}
+	if got := desktopInstallStageLabel(""); got != "Working" {
+		t.Fatalf("got %q", got)
+	}
+}

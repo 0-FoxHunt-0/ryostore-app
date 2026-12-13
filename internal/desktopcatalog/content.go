@@ -1,17 +1,78 @@
 package desktopcatalog
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/Ryoku-dev/ryostore-app/internal/contentfs"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/Ryoku-dev/ryostore-app/internal/contentfs"
 )
+
+// InstallProgress is one RYOSTORE-PROGRESS line from ryostore-content.
+type InstallProgress struct {
+	Stage string
+	Done  int64
+	Total int64
+}
+
+type installProgressKey struct{}
+
+// WithInstallProgress attaches a callback invoked for each helper progress line.
+func WithInstallProgress(ctx context.Context, fn func(InstallProgress)) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, installProgressKey{}, fn)
+}
+
+func installProgressFrom(ctx context.Context) func(InstallProgress) {
+	if ctx == nil {
+		return nil
+	}
+	fn, _ := ctx.Value(installProgressKey{}).(func(InstallProgress))
+	return fn
+}
+
+// StallTimeout is how long an install may run with no progress before cancel.
+// Tests may shorten it.
+var StallTimeout = 60 * time.Second
+
+// WithInstallStallCancel cancels ctx when no progress arrives for StallTimeout.
+// Call the returned bump() from progress callbacks (and once at start).
+func WithInstallStallCancel(parent context.Context) (ctx context.Context, cancel context.CancelFunc, bump func()) {
+	ctx, cancel = context.WithCancel(parent)
+	var last atomic.Int64
+	last.Store(time.Now().UnixNano())
+	bump = func() { last.Store(time.Now().UnixNano()) }
+	go func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if time.Since(time.Unix(0, last.Load())) > StallTimeout {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	return ctx, cancel, bump
+}
 
 func ContentRoot() (string, error) {
 	if root := os.Getenv("RYOSTORE_CONTENT_ROOT"); root != "" {
@@ -314,9 +375,38 @@ func runContentHelper(ctx context.Context, args ...string) error {
 
 func runCommand(ctx context.Context, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
 	var out limitedOutput
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Run(); err != nil {
+	onProgress := installProgressFrom(ctx)
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		drainHelperOutput(stdout, &out, onProgress)
+	}()
+	go func() {
+		defer wg.Done()
+		drainHelperOutput(stderr, &out, onProgress)
+	}()
+	wg.Wait()
+	if err := cmd.Wait(); err != nil {
+		if ctx.Err() == context.Canceled {
+			message := out.errorMessage()
+			if message == "" {
+				return fmt.Errorf("Download stalled: no progress for %s", StallTimeout)
+			}
+			return fmt.Errorf("%s", message)
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -329,10 +419,53 @@ func runCommand(ctx context.Context, name string, args ...string) error {
 	return nil
 }
 
-type limitedOutput struct{ data []byte }
+func drainHelperOutput(r io.Reader, out *limitedOutput, onProgress func(InstallProgress)) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if prog, ok := parseProgressLine(line); ok {
+			if onProgress != nil {
+				onProgress(prog)
+			}
+			continue
+		}
+		_, _ = out.Write(append([]byte(line), '\n'))
+	}
+}
+
+func parseProgressLine(line string) (InstallProgress, bool) {
+	line = strings.TrimSpace(line)
+	const prefix = "RYOSTORE-PROGRESS "
+	if !strings.HasPrefix(line, prefix) {
+		return InstallProgress{}, false
+	}
+	fields := strings.Fields(strings.TrimPrefix(line, prefix))
+	if len(fields) != 3 {
+		return InstallProgress{}, false
+	}
+	done, err1 := strconv.ParseInt(fields[1], 10, 64)
+	total, err2 := strconv.ParseInt(fields[2], 10, 64)
+	if err1 != nil || err2 != nil {
+		return InstallProgress{}, false
+	}
+	switch fields[0] {
+	case "download", "extract", "verify", "apply":
+	default:
+		return InstallProgress{}, false
+	}
+	return InstallProgress{Stage: fields[0], Done: done, Total: total}, true
+}
+
+type limitedOutput struct {
+	mu   sync.Mutex
+	data []byte
+}
 
 func (b *limitedOutput) Write(p []byte) (int, error) {
 	const limit = 32768
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.data = append(b.data, p...)
 	if len(b.data) > limit {
 		b.data = append([]byte(nil), b.data[len(b.data)-limit:]...)
@@ -340,6 +473,8 @@ func (b *limitedOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 func (b *limitedOutput) errorMessage() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	lines := strings.Split(strings.TrimSpace(string(b.data)), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		line := strings.TrimSpace(lines[i])

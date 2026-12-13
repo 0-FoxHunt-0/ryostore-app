@@ -8,8 +8,10 @@ import (
 	"time"
 
 	"gioui.org/layout"
+	"gioui.org/unit"
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 type desktopInstallResult struct {
@@ -209,6 +211,7 @@ func (a *App) updateAllDesktop() {
 	a.desktopJob = fmt.Sprintf("%d components", len(pending))
 	a.desktopJobVerb = "update"
 	a.desktopJobDetail = ""
+	a.clearDesktopMeter()
 	a.desktopMessage = ""
 	a.desktopMessageBad = false
 	go func() {
@@ -219,12 +222,14 @@ func (a *App) updateAllDesktop() {
 			if a.win != nil {
 				a.win.Invalidate()
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			parent, parentCancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			ctx, cancel := a.withInstallTracking(parent)
 			err := desktopcatalog.Install(ctx, e)
 			cancel()
+			parentCancel()
 			if err != nil {
 				failures = append(failures, e.Name+": "+err.Error())
-				continue
+				break
 			}
 			updated++
 		}
@@ -254,6 +259,98 @@ func (a *App) reportDesktopProgress(text string) {
 	case a.desktopProgress <- text:
 	default:
 	}
+}
+
+func (a *App) clearDesktopMeter() {
+	a.desktopMeterOn = false
+	a.desktopMeterStage = ""
+	a.desktopMeterDone = 0
+	a.desktopMeterTotal = 0
+}
+
+func (a *App) reportDesktopMeter(prog desktopcatalog.InstallProgress) {
+	if a.desktopMeter == nil {
+		return
+	}
+	select {
+	case a.desktopMeter <- prog:
+	default:
+		select {
+		case <-a.desktopMeter:
+		default:
+		}
+		select {
+		case a.desktopMeter <- prog:
+		default:
+		}
+	}
+	if a.win != nil {
+		a.win.Invalidate()
+	}
+}
+
+// withInstallTracking adds stall cancel and progress reporting around an install.
+func (a *App) withInstallTracking(parent context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel, bump := desktopcatalog.WithInstallStallCancel(parent)
+	bump()
+	ctx = desktopcatalog.WithInstallProgress(ctx, func(prog desktopcatalog.InstallProgress) {
+		bump()
+		a.reportDesktopMeter(prog)
+	})
+	return ctx, cancel
+}
+
+func desktopInstallStageLabel(stage string) string {
+	switch stage {
+	case "download":
+		return "Downloading"
+	case "extract":
+		return "Extracting"
+	case "verify":
+		return "Verifying"
+	case "apply":
+		return "Applying"
+	default:
+		return "Working"
+	}
+}
+
+func (a *App) desktopMeterFraction() float64 {
+	if !a.desktopMeterOn {
+		return -1
+	}
+	if a.desktopMeterTotal > 0 {
+		return float64(a.desktopMeterDone) / float64(a.desktopMeterTotal)
+	}
+	return -1
+}
+
+func (a *App) desktopJobProgressStrip(gtx layout.Context, inset unit.Dp) layout.Dimensions {
+	if a.desktopJob == "" || (a.desktopJobVerb != "install" && a.desktopJobVerb != "update") {
+		return layout.Dimensions{}
+	}
+	labelText := a.desktopJobText()
+	if a.desktopMeterOn && a.desktopMeterStage != "" {
+		stage := desktopInstallStageLabel(a.desktopMeterStage)
+		if a.desktopMeterTotal > 0 {
+			labelText = fmt.Sprintf("%s · %s (%d/%d)", a.desktopJobText(), stage, a.desktopMeterDone, a.desktopMeterTotal)
+		} else {
+			labelText = fmt.Sprintf("%s · %s…", a.desktopJobText(), stage)
+		}
+	}
+	fraction := a.desktopMeterFraction()
+	return layout.Inset{Left: inset, Right: inset, Bottom: 10, Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(label(a.theme, 12, labelText, colors.accent).Layout),
+			layout.Rigid(layout.Spacer{Height: 6}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return kit.BladeProgress{
+					Fraction: fraction,
+					Active:   true,
+				}.Layout(gtx, sharedTheme)
+			}),
+		)
+	})
 }
 
 func (a *App) desktopInstallInfo(e desktopcatalog.Entry) (action, message string, enabled, ownedElsewhere bool) {
@@ -305,6 +402,17 @@ func (a *App) desktopInstallPanel(gtx layout.Context, e desktopcatalog.Entry) la
 				return a.desktopActionButtons(gtx, e, state)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if a.desktopJob == "" || (a.desktopJobVerb != "install" && a.desktopJobVerb != "update") {
+					return layout.Dimensions{}
+				}
+				return layout.Inset{Top: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return kit.BladeProgress{
+						Fraction: a.desktopMeterFraction(),
+						Active:   true,
+					}.Layout(gtx, sharedTheme)
+				})
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if a.desktopMessage == "" {
 					return layout.Dimensions{}
 				}
@@ -324,10 +432,18 @@ func (a *App) runDesktopJob(name, verb string, fn func(context.Context) error) {
 	}
 	a.desktopJob = name
 	a.desktopJobVerb = verb
+	a.desktopJobDetail = ""
+	a.clearDesktopMeter()
 	a.desktopMessage = ""
 	a.desktopMessageBad = false
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		parent, parentCancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer parentCancel()
+		ctx := parent
+		cancel := func() {}
+		if verb == "install" {
+			ctx, cancel = a.withInstallTracking(parent)
+		}
 		defer cancel()
 		err := fn(ctx)
 		a.desktopResult <- desktopInstallResult{name: name, verb: verb, err: err}
