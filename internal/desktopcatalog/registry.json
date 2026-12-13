@@ -1567,7 +1567,7 @@
       "description": "Based on MacShell by Rickky (0-ss). Menu bar, Control Center, Dock, Spotlight, clipboard, window switcher, wallpaper picker, volume popup, lock screen and desktop widgets, each selectable on its own.",
       "id": "gokko",
       "manifest": "manifest.json",
-      "manifestSha256": "c3f53824369a67ee5a3404f26647f776295d0b44bc075ed86d732b2f9b5a0cb4",
+      "manifestSha256": "43009362e155c85f90361938242b7b81642623333d29c2e33497b8293454b637",
       "metadata": {
         "resourceDelta": {
           "cpuPct": 0.15,
@@ -1584,12 +1584,12 @@
       "origin": "upstream",
       "parts": {
         "bar": {
-          "bytes": 3982757,
+          "bytes": 3982780,
           "files": 74,
           "name": "Gokko"
         },
         "clipboard/gokko-clipboard": {
-          "bytes": 3983403,
+          "bytes": 3983426,
           "files": 74,
           "name": "Gokko Clipboard"
         },
@@ -1634,22 +1634,22 @@
           "name": "Yellow"
         },
         "desktop": {
-          "bytes": 8782914,
+          "bytes": 8782937,
           "files": 198,
           "name": "Gokko"
         },
         "desktopWidgets/gokko-widgets": {
-          "bytes": 3990863,
+          "bytes": 3990886,
           "files": 77,
           "name": "Gokko Widgets"
         },
         "dock/gokko-dock": {
-          "bytes": 3983471,
+          "bytes": 3983494,
           "files": 74,
           "name": "Gokko Dock"
         },
         "launcher/gokko-spotlight": {
-          "bytes": 3984297,
+          "bytes": 3984320,
           "files": 75,
           "name": "Gokko Spotlight"
         },
@@ -1659,12 +1659,12 @@
           "name": "Gokko Lock Screen"
         },
         "osd/gokko-osd": {
-          "bytes": 3983600,
+          "bytes": 3983623,
           "files": 74,
           "name": "Gokko Volume and Brightness"
         },
         "overview/gokko-switcher": {
-          "bytes": 3983448,
+          "bytes": 3983471,
           "files": 74,
           "name": "Gokko Window Switcher"
         },
@@ -1754,12 +1754,12 @@
           "name": "Yellow Light"
         },
         "sidebar/gokko-control-center": {
-          "bytes": 3983764,
+          "bytes": 3983787,
           "files": 74,
           "name": "Gokko Control Center"
         },
         "wallpaperPicker/gokko-wallpapers": {
-          "bytes": 3983447,
+          "bytes": 3983470,
           "files": 74,
           "name": "Gokko Wallpapers"
         }
