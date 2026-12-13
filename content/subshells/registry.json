@@ -1567,7 +1567,7 @@
       "description": "Based on MacShell by Rickky (0-ss). Menu bar, Control Center, Dock, Spotlight, clipboard, window switcher, wallpaper picker, volume popup, lock screen and desktop widgets, each selectable on its own.",
       "id": "gokko",
       "manifest": "manifest.json",
-      "manifestSha256": "f1b9b4b0cc4313cc7cff5d94277e957a1316734964db5d8bb993a58787d85f29",
+      "manifestSha256": "6c5d8a8e5cdf26c97827257a43fd0ac6361dccd9b430175438ce26183b774d30",
       "metadata": {
         "resourceDelta": {
           "cpuPct": 0.15,
@@ -1634,7 +1634,7 @@
           "name": "Yellow"
         },
         "desktop": {
-          "bytes": 8927481,
+          "bytes": 8927674,
           "files": 201,
           "name": "MacShell"
         },

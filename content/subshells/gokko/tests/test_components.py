@@ -66,6 +66,14 @@ class ComponentContract(unittest.TestCase):
         desktop = (ITEM / "qml/macshell/Desktop.qml").read_text()
         self.assertNotIn('openPrefs("widgets")', desktop)
 
+    def test_shared_glass_backdrop_is_neutral_while_loading(self):
+        card = (ITEM / "qml/macshell/CardWidget.qml").read_text()
+        backdrop = card.split("id: backdrop", 1)[1].split("ShaderEffectSource", 1)[0]
+        self.assertIn('color: w.dark ? "#363636" : "#e5e5e5"', backdrop)
+        for colour in ("#2f6bff", "#b44cff", "#ff8a3d"):
+            self.assertNotIn(colour, backdrop)
+        self.assertIn("gl.recap(); settle.restart();", backdrop)
+
     def test_menu_bar_has_no_background_surface(self):
         bar = (ITEM / "qml/macshell/MacBar.qml").read_text()
         self.assertNotIn("id: barGlassStrip", bar)

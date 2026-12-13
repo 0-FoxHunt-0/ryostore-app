@@ -670,8 +670,8 @@
       "destination": "qml/macshell/CardWidget.qml",
       "install": true,
       "mode": "0644",
-      "sha256": "911260196186c0636945e2439b539439e5be7622e1514100d9ce690a2b1dcb49",
-      "size": 12006,
+      "sha256": "c417dcd58576187c9d9a4a8d695147bdb0679619d1049be624311e5b868fc6d2",
+      "size": 11737,
       "source": "qml/macshell/CardWidget.qml"
     },
     {
@@ -1590,8 +1590,8 @@
       "destination": "tests/test_components.py",
       "install": true,
       "mode": "0644",
-      "sha256": "cf0f4de1f73e7d1ece584b41a23dbb98c2c1de71101343735bfc77b0ea95aa4c",
-      "size": 5567,
+      "sha256": "6fbf7f754479dcb1a486ba9189176ebb33ff03119a0789b5e21ea1891c4f7839",
+      "size": 6029,
       "source": "tests/test_components.py"
     },
     {
@@ -1821,7 +1821,7 @@
       ]
     },
     "desktop": {
-      "bytes": 8927481,
+      "bytes": 8927674,
       "files": [
         "bin/gokko-icons.py",
         "data/KEYBINDINGS.md",
