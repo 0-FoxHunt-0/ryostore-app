@@ -86,6 +86,7 @@ type App struct {
 	desktopRemoveButton                            widget.Clickable
 	desktopUpdateAll                               widget.Clickable
 	desktopJob                                     string
+	desktopJobID                                   string
 	desktopJobVerb                                 string
 	desktopJobDetail                               string
 	desktopResult                                  chan desktopInstallResult
@@ -95,6 +96,11 @@ type App struct {
 	desktopMeterDone                               int64
 	desktopMeterTotal                              int64
 	desktopMeterOn                                 bool
+	desktopQueue                                   []desktopcatalog.Entry
+	desktopQueueBatch                              bool
+	desktopQueueBatchDone                          int
+	desktopQueueBatchTotal                         int
+	desktopQueueBatchSkipped                       int
 	desktopMessage                                 string
 	desktopMessageBad                              bool
 	collapsedGroups                                map[string]bool
@@ -456,26 +462,40 @@ func (a *App) consumeAsync() {
 	select {
 	case result := <-a.desktopResult:
 		a.desktopJob = ""
+		a.desktopJobID = ""
 		a.desktopJobVerb = ""
 		a.desktopJobDetail = ""
 		a.clearDesktopMeter()
 		a.desktopReceipts, a.receiptProblems = desktopcatalog.ReadReceipts(desktopcatalog.StoreStateRoot())
 		a.desktopMessageBad = result.err != nil
 		if result.err != nil {
+			a.desktopQueue = nil
+			a.clearDesktopQueueBatch()
 			a.desktopMessage = result.err.Error()
 		} else {
 			switch result.verb {
 			case "apply":
 				a.desktopMessage = result.name + " applied."
+				_ = a.drainDesktopQueue()
 			case "remove":
 				a.desktopMessage = result.name + " removed."
-			case "update":
-				a.desktopMessage = fmt.Sprintf("%d components updated.", result.updated)
-				if result.skipped > 0 {
-					a.desktopMessage += fmt.Sprintf(" %d paused release(s) skipped.", result.skipped)
-				}
+				_ = a.drainDesktopQueue()
 			default:
-				a.desktopMessage = result.name + " installed. Click Apply to switch to it, or manage it in Ryoku Hub."
+				if a.desktopQueueBatch {
+					a.desktopQueueBatchDone++
+				}
+				if a.drainDesktopQueue() {
+					break
+				}
+				if a.desktopQueueBatch {
+					a.desktopMessage = fmt.Sprintf("%d components updated.", a.desktopQueueBatchDone)
+					if a.desktopQueueBatchSkipped > 0 {
+						a.desktopMessage += fmt.Sprintf(" %d paused release(s) skipped.", a.desktopQueueBatchSkipped)
+					}
+					a.clearDesktopQueueBatch()
+				} else {
+					a.desktopMessage = result.name + " installed. Click Apply to switch to it, or manage it in Ryoku Hub."
+				}
 			}
 		}
 	default:

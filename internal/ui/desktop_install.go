@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 
 	"gioui.org/layout"
@@ -66,8 +65,9 @@ func (a *App) desktopAction(e desktopcatalog.Entry) desktopActionState {
 		}
 	}
 
+	canCustomise := a.sourceChoices().Customisations && !a.busy
 	if matched == nil {
-		state.enabled = a.desktopJob == "" && a.sourceChoices().Customisations && !a.busy
+		state.enabled = a.desktopJob == "" && canCustomise
 		if e.Release.DownloadPaused {
 			state.enabled = false
 			state.message = e.Release.DownloadPauseReason
@@ -83,7 +83,7 @@ func (a *App) desktopAction(e desktopcatalog.Entry) desktopActionState {
 			state.message = "Your installed version is newer than this catalogue."
 		} else if matched.Source == "" && matched.Version != e.Release.Version {
 			state.action, state.verb = "Update", "install"
-			state.enabled = !a.busy && a.desktopJob == "" && a.sourceChoices().Customisations && !e.Release.DownloadPaused
+			state.enabled = a.desktopJob == "" && canCustomise && !e.Release.DownloadPaused
 			state.message = "A newer version is available. Install it before applying."
 		} else if desktopcatalog.CanApply(e) {
 			state.action = "Apply"
@@ -111,21 +111,51 @@ func (a *App) desktopAction(e desktopcatalog.Entry) desktopActionState {
 			if e.Part == "" && matched.Parts != nil && matched.Version == e.Release.Version {
 				state.action = "Install remaining components"
 			}
-			state.enabled = a.desktopJob == "" && a.sourceChoices().Customisations && !a.busy
+			state.verb = "install"
+			state.enabled = a.desktopJob == "" && canCustomise
 		}
 	}
 
-	if a.desktopJob != "" {
-		state.enabled = false
-		state.removeEnabled = false
-		state.message = a.desktopJobText()
-	}
+	a.applyDesktopQueueAction(&state, e, canCustomise && !e.Release.DownloadPaused)
+
 	if os.Getenv("RYOSTORE_APP_PREVIEW") == "1" {
 		state.enabled = false
 		state.removeEnabled = false
 		state.message = "Installation is disabled in this isolated visual preview."
 	}
 	return state
+}
+
+// applyDesktopQueueAction overlays Queue / Stop / busy states when a download
+// is already running or this entry is waiting in the install queue.
+func (a *App) applyDesktopQueueAction(state *desktopActionState, e desktopcatalog.Entry, canQueue bool) {
+	if a.desktopJobID == e.ID() && a.desktopDownloadBusy() {
+		state.enabled = false
+		state.removeEnabled = false
+		state.message = a.desktopJobText()
+		return
+	}
+	if a.desktopQueued(e) {
+		state.action = "Stop"
+		state.verb = "dequeue"
+		state.enabled = true
+		state.removeEnabled = false
+		state.message = "Queued. Stop removes it from the install queue."
+		return
+	}
+	if a.desktopDownloadBusy() && state.verb == "install" && canQueue {
+		state.action = "Queue"
+		state.verb = "enqueue"
+		state.enabled = true
+		state.removeEnabled = false
+		state.message = "A download is in progress. Queue this to run next."
+		return
+	}
+	if a.desktopJob != "" {
+		state.enabled = false
+		state.removeEnabled = false
+		state.message = a.desktopJobText()
+	}
 }
 
 func (a *App) desktopJobText() string {
@@ -181,77 +211,66 @@ func (a *App) desktopUpdateTargets() (active, paused []desktopcatalog.Entry) {
 	return active, paused
 }
 
-// updateAllDesktop installs every pending desktop update in one job. Installs
-// stay sequential because the content helper writes shared receipt state, and
-// nothing is applied, so the active desktop does not change.
+// desktopUpdateAllControl labels the Installed header action. While a download
+// is already running it becomes Queue all so pending updates join the queue.
 func (a *App) desktopUpdateAllControl() (text string, enabled bool) {
 	n := a.desktopUpdateCount()
 	if n == 0 {
 		return "", false
 	}
-	text = fmt.Sprintf("Update all (%d)", n)
-	if a.desktopJob != "" && a.desktopJobVerb == "update" {
+	active, _ := a.desktopUpdateTargets()
+	pendingQueue := a.desktopQueueableUpdateCount(active)
+	if a.desktopQueueBatch && (a.desktopDownloadBusy() || len(a.desktopQueue) > 0) {
 		return "Updating…", false
 	}
-	active, _ := a.desktopUpdateTargets()
-	enabled = a.desktopJob == "" && !a.busy && a.sourceChoices().Customisations && len(active) > 0
+	if a.desktopDownloadBusy() {
+		if pendingQueue == 0 {
+			return "Updating…", false
+		}
+		return fmt.Sprintf("Queue all (%d)", pendingQueue), !a.busy && a.sourceChoices().Customisations
+	}
+	if a.desktopJob != "" {
+		return fmt.Sprintf("Update all (%d)", n), false
+	}
+	text = fmt.Sprintf("Update all (%d)", n)
+	enabled = !a.busy && a.sourceChoices().Customisations && len(active) > 0
 	return text, enabled
 }
 
+func (a *App) desktopQueueableUpdateCount(active []desktopcatalog.Entry) int {
+	n := 0
+	for _, e := range active {
+		if a.desktopJobID == e.ID() || a.desktopQueued(e) {
+			continue
+		}
+		n++
+	}
+	return n
+}
+
+// updateAllDesktop enqueues every pending desktop update. Installs stay
+// sequential through the shared queue because the content helper writes shared
+// receipt state, and nothing is applied, so the active desktop does not change.
 func (a *App) updateAllDesktop() {
-	if a.desktopJob != "" || a.busy || a.win == nil || !a.sourceChoices().Customisations {
+	if a.busy || a.win == nil || !a.sourceChoices().Customisations {
 		return
 	}
-	pending := a.pendingDesktopUpdates()
+	if a.desktopJob != "" && !a.desktopDownloadBusy() {
+		return
+	}
 	entries, pausedEntries := a.desktopUpdateTargets()
 	if len(entries) == 0 {
 		return
 	}
-	paused := len(pausedEntries)
-	a.desktopJob = fmt.Sprintf("%d components", len(pending))
-	a.desktopJobVerb = "update"
-	a.desktopJobDetail = ""
-	a.clearDesktopMeter()
+	a.desktopQueueBatch = true
+	a.desktopQueueBatchDone = 0
+	a.desktopQueueBatchTotal = len(entries)
+	a.desktopQueueBatchSkipped = len(pausedEntries)
 	a.desktopMessage = ""
 	a.desktopMessageBad = false
-	go func() {
-		var failures []string
-		updated := 0
-		for i, e := range entries {
-			a.reportDesktopProgress(fmt.Sprintf("Updating %d of %d · %s…", i+1, len(entries), e.Name))
-			if a.win != nil {
-				a.win.Invalidate()
-			}
-			parent, parentCancel := context.WithTimeout(context.Background(), 10*time.Minute)
-			ctx, cancel := a.withInstallTracking(parent)
-			err := desktopcatalog.Install(ctx, e)
-			cancel()
-			parentCancel()
-			if err != nil {
-				failures = append(failures, e.Name+": "+err.Error())
-				break
-			}
-			updated++
-		}
-		result := desktopInstallResult{
-			name:    "components",
-			verb:    "update",
-			updated: updated,
-			total:   len(pending),
-			skipped: paused,
-		}
-		if len(failures) > 0 {
-			summary := fmt.Sprintf("%d of %d components updated", updated, len(pending))
-			if paused > 0 {
-				summary += fmt.Sprintf(", %d paused skipped", paused)
-			}
-			result.err = fmt.Errorf("%s. %s", summary, strings.Join(failures, "; "))
-		}
-		a.desktopResult <- result
-		if a.win != nil {
-			a.win.Invalidate()
-		}
-	}()
+	for _, e := range entries {
+		a.enqueueDesktopInstall(e)
+	}
 }
 
 func (a *App) reportDesktopProgress(text string) {
@@ -266,6 +285,70 @@ func (a *App) clearDesktopMeter() {
 	a.desktopMeterStage = ""
 	a.desktopMeterDone = 0
 	a.desktopMeterTotal = 0
+}
+
+func (a *App) clearDesktopQueueBatch() {
+	a.desktopQueueBatch = false
+	a.desktopQueueBatchDone = 0
+	a.desktopQueueBatchTotal = 0
+	a.desktopQueueBatchSkipped = 0
+}
+
+func (a *App) desktopDownloadBusy() bool {
+	return a.desktopJob != "" && (a.desktopJobVerb == "install" || a.desktopJobVerb == "update")
+}
+
+func (a *App) desktopQueued(e desktopcatalog.Entry) bool {
+	id := e.ID()
+	for _, queued := range a.desktopQueue {
+		if queued.ID() == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) enqueueDesktopInstall(e desktopcatalog.Entry) {
+	if a.desktopJobID == e.ID() || a.desktopQueued(e) {
+		return
+	}
+	if a.desktopJob == "" && !a.busy {
+		a.startDesktopInstall(e)
+		return
+	}
+	if !a.desktopDownloadBusy() {
+		return
+	}
+	a.desktopQueue = append(a.desktopQueue, e)
+	if a.win != nil {
+		a.win.Invalidate()
+	}
+}
+
+func (a *App) dequeueDesktopInstall(e desktopcatalog.Entry) {
+	id := e.ID()
+	kept := a.desktopQueue[:0]
+	for _, queued := range a.desktopQueue {
+		if queued.ID() == id {
+			continue
+		}
+		kept = append(kept, queued)
+	}
+	a.desktopQueue = kept
+	if a.win != nil {
+		a.win.Invalidate()
+	}
+}
+
+// drainDesktopQueue starts the next queued install. Returns true when a job began.
+func (a *App) drainDesktopQueue() bool {
+	if a.desktopJob != "" || a.busy || len(a.desktopQueue) == 0 {
+		return false
+	}
+	next := a.desktopQueue[0]
+	a.desktopQueue = a.desktopQueue[1:]
+	a.startDesktopInstall(next)
+	return true
 }
 
 func (a *App) reportDesktopMeter(prog desktopcatalog.InstallProgress) {
@@ -359,31 +442,39 @@ func (a *App) desktopInstallInfo(e desktopcatalog.Entry) (action, message string
 }
 
 func (a *App) desktopActionButtons(gtx layout.Context, e desktopcatalog.Entry, state desktopActionState) layout.Dimensions {
+	primaryClick := a.desktopClickable("action:" + e.ID())
 	primary := func(gtx layout.Context) layout.Dimensions {
-		if state.enabled && a.desktopInstallButton.Clicked(gtx) {
+		if state.enabled && primaryClick.Clicked(gtx) {
 			switch state.verb {
 			case "apply":
 				a.applyDesktop(e)
 			case "install":
 				a.installDesktop(e)
+			case "enqueue":
+				a.enqueueDesktopInstall(e)
+			case "dequeue":
+				a.dequeueDesktopInstall(e)
 			}
 		}
+		btnGTX := gtx
 		if !state.enabled {
-			gtx = gtx.Disabled()
+			btnGTX = gtx.Disabled()
 		}
-		return button(a.theme, &a.desktopInstallButton, state.action, true).Layout(gtx)
+		return button(a.theme, primaryClick, state.action, true).Layout(btnGTX)
 	}
 	if !state.showRemove {
 		return primary(gtx)
 	}
+	removeClick := a.desktopClickable("remove:" + e.ID())
 	remove := func(gtx layout.Context) layout.Dimensions {
-		if state.removeEnabled && a.desktopRemoveButton.Clicked(gtx) {
+		if state.removeEnabled && removeClick.Clicked(gtx) {
 			a.removeDesktop(e)
 		}
+		btnGTX := gtx
 		if !state.removeEnabled {
-			gtx = gtx.Disabled()
+			btnGTX = gtx.Disabled()
 		}
-		return button(a.theme, &a.desktopRemoveButton, "Remove", false).Layout(gtx)
+		return button(a.theme, removeClick, "Remove", false).Layout(btnGTX)
 	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(primary),
@@ -426,11 +517,12 @@ func (a *App) desktopInstallPanel(gtx layout.Context, e desktopcatalog.Entry) la
 	})
 }
 
-func (a *App) runDesktopJob(name, verb string, fn func(context.Context) error) {
+func (a *App) runDesktopJob(name, id, verb string, fn func(context.Context) error) {
 	if a.desktopJob != "" || a.busy || a.win == nil {
 		return
 	}
 	a.desktopJob = name
+	a.desktopJobID = id
 	a.desktopJobVerb = verb
 	a.desktopJobDetail = ""
 	a.clearDesktopMeter()
@@ -451,22 +543,26 @@ func (a *App) runDesktopJob(name, verb string, fn func(context.Context) error) {
 	}()
 }
 
-func (a *App) installDesktop(e desktopcatalog.Entry) {
-	a.runDesktopJob(e.Name, "install", func(ctx context.Context) error {
+func (a *App) startDesktopInstall(e desktopcatalog.Entry) {
+	a.runDesktopJob(e.Name, e.ID(), "install", func(ctx context.Context) error {
 		return desktopcatalog.Install(ctx, e)
 	})
 }
 
+func (a *App) installDesktop(e desktopcatalog.Entry) {
+	a.enqueueDesktopInstall(e)
+}
+
 func (a *App) applyDesktop(e desktopcatalog.Entry) {
 	receipts := append([]desktopcatalog.Receipt(nil), a.desktopReceipts...)
-	a.runDesktopJob(e.Name, "apply", func(ctx context.Context) error {
+	a.runDesktopJob(e.Name, e.ID(), "apply", func(ctx context.Context) error {
 		return desktopcatalog.Apply(ctx, e, receipts)
 	})
 }
 
 func (a *App) removeDesktop(e desktopcatalog.Entry) {
 	receipts := append([]desktopcatalog.Receipt(nil), a.desktopReceipts...)
-	a.runDesktopJob(e.Name, "remove", func(ctx context.Context) error {
+	a.runDesktopJob(e.Name, e.ID(), "remove", func(ctx context.Context) error {
 		return desktopcatalog.Remove(ctx, e, receipts)
 	})
 }

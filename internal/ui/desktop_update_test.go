@@ -77,10 +77,16 @@ func TestDesktopUpdateAllControl(t *testing.T) {
 		t.Fatalf("control = %q enabled=%v, want Update all (2) enabled", text, enabled)
 	}
 
-	a.desktopJob, a.desktopJobVerb = "2 components", "update"
+	a.desktopJob, a.desktopJobVerb, a.desktopJobID = "Fresh", "install", "fresh:"
 	text, enabled = a.desktopUpdateAllControl()
 	if text != "Updating…" || enabled {
 		t.Fatalf("busy control = %q enabled=%v", text, enabled)
+	}
+
+	a.desktopJobID = "other:"
+	text, enabled = a.desktopUpdateAllControl()
+	if text != "Queue all (1)" || !enabled {
+		t.Fatalf("queue-all control = %q enabled=%v", text, enabled)
 	}
 
 	a.desktopJob, a.desktopJobVerb = "", ""
