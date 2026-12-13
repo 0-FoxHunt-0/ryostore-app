@@ -318,8 +318,8 @@
       "destination": "preview.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "b251f1a759cafc3613b998499664dd37219968d6c24f68bee24d67b59cac1290",
-      "size": 2064752,
+      "sha256": "938f34544d09d197ddb2d9d4cbf826a4f00cd5d2bf9ae9e2069f7a9adede1d1f",
+      "size": 311228,
       "source": "preview.webp"
     },
     {
@@ -2102,8 +2102,8 @@
       "destination": "screenshots/README.md",
       "install": true,
       "mode": "0644",
-      "sha256": "295b266a5750a00af95950483e2000148b32aed893ab13f92fa1553c545354c3",
-      "size": 2459,
+      "sha256": "3d37a60ff5e8154a17c73cff0413788d083ad5439951903ae35bdf5484bab7d0",
+      "size": 2601,
       "source": "screenshots/README.md"
     },
     {
@@ -2190,40 +2190,40 @@
       "destination": "screenshots/subshell/control-center.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "5b0daeb9a1ed3cadb87e151aa7e0a74ab23f15aabda191ac6de5cafaea802d59",
-      "size": 2285622,
+      "sha256": "51c4c627e848b520dc72bf9ae9f05385203a6a6577e85624bc3cdbdd76f90294",
+      "size": 361702,
       "source": "screenshots/subshell/control-center.webp"
     },
     {
       "destination": "screenshots/subshell/desktop.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "b251f1a759cafc3613b998499664dd37219968d6c24f68bee24d67b59cac1290",
-      "size": 2064752,
+      "sha256": "938f34544d09d197ddb2d9d4cbf826a4f00cd5d2bf9ae9e2069f7a9adede1d1f",
+      "size": 311228,
       "source": "screenshots/subshell/desktop.webp"
     },
     {
       "destination": "screenshots/subshell/dock-presets.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "d327e2fcb8b3e59d7c395e064180fafca64f69a06dd1df597ee6f6eff770b94b",
-      "size": 1971204,
+      "sha256": "5ad26356a9b49268d267b360d9ac2c432c54f6628ea16ae59521d21e2046b2d2",
+      "size": 337454,
       "source": "screenshots/subshell/dock-presets.webp"
     },
     {
       "destination": "screenshots/subshell/launchpad.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "53362a15f2bd75f69da956a856cfaf74f6912082470f35f0aaaa0660873b5b85",
-      "size": 563242,
+      "sha256": "9e7f14b45a7b29fe1d2fdebd5c41a09fb72f0fb66656f5c4333c6fa1f0273ca7",
+      "size": 138050,
       "source": "screenshots/subshell/launchpad.webp"
     },
     {
       "destination": "screenshots/subshell/settings.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "fccd2dfcf46dfd3796d1047d3e7f4398b344a1f9723093872621232bcc2a2c90",
-      "size": 1686796,
+      "sha256": "1f44a54d801a645d818a53ce3459fd71f740f26b6f36792e2f6033b2f16de875",
+      "size": 315504,
       "source": "screenshots/subshell/settings.webp"
     },
     {
@@ -2493,7 +2493,7 @@
       ]
     },
     "desktop": {
-      "bytes": 18577481,
+      "bytes": 9716421,
       "files": [
         "bin/gokko-icons.py",
         "data/KEYBINDINGS.md",

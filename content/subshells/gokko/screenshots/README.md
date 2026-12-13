@@ -1,6 +1,6 @@
 # MacShell listing screenshots
 
-The five current listing images were supplied by aethctl on 2026-12-13 from the live MacShell 0.6.2 development setup with Enhanced Customization enabled. All five captures are stored as full-resolution lossless WebP images, with identical decoded pixels to the original PNGs. The listing thumbnail shares the desktop image to avoid duplicate storage in native update bundles.
+The five current listing images were supplied by aethctl on 2026-12-13 from the live MacShell 0.6.2 development setup with Enhanced Customization enabled. All five previews use the original captures at their full resolution, encoded as high-quality WebP (quality 95) to fit the native updater size budget. No cropping, retouching or generated imagery is used. The original PNG captures remain in the previous revision. The listing thumbnail shares the desktop image to avoid duplicate storage in native update bundles.
 
 - [desktop](subshell/desktop.webp)
 - [launchpad](subshell/launchpad.webp)
