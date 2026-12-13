@@ -30,8 +30,8 @@
       "destination": "README.md",
       "install": true,
       "mode": "0644",
-      "sha256": "1fdd4baaf9d96a27e39459dfcee6cc7c8a5390bfcece50261afb4edbbff04b22",
-      "size": 3393,
+      "sha256": "8885034088032631883551374ac4b2329ba0ee2b00770c6077c1b51e7cab241d",
+      "size": 3764,
       "source": "README.md"
     },
     {
@@ -310,16 +310,16 @@
       "destination": "item.toml",
       "install": true,
       "mode": "0644",
-      "sha256": "7ff2ff86ffc161680ea6b21570cc04604976292473b9b88b75fe2236515cd456",
-      "size": 3792,
+      "sha256": "402a2253fab99bf85c8628c981e698514ef1afd5a68627e810d27e3c6bf956ed",
+      "size": 3885,
       "source": "item.toml"
     },
     {
       "destination": "preview.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "ed3b4fec1b4eda5c9f6331876fb4b79e66a1252b4740679f11a78bc8b5086aee",
-      "size": 345090,
+      "sha256": "f4b62e49e5f9a34449ec19aa0e782a778008df46f89f30ea1cf9d04468d6d41d",
+      "size": 2066946,
       "source": "preview.webp"
     },
     {
@@ -1454,8 +1454,8 @@
       "destination": "screenshots/README.md",
       "install": true,
       "mode": "0644",
-      "sha256": "6002926cd3c808bf6f6a3f5c6dcbc1dd208ffb913b8bc1871f495c6f0684bde8",
-      "size": 1625,
+      "sha256": "381cede7688165e0ac643943eefcb2c8a13cad2712703c7e6e09f62d5147bce3",
+      "size": 2327,
       "source": "screenshots/README.md"
     },
     {
@@ -1542,17 +1542,41 @@
       "destination": "screenshots/subshell/control-center.png",
       "install": true,
       "mode": "0644",
-      "sha256": "c348846e815e8075bab48de964b8d454e3c0330223180b54b4c93d03094afaca",
-      "size": 599784,
+      "sha256": "057d2481d1e1d5e188939584d45e3a084074ac05ef7c1f79bae296b6b9cfe284",
+      "size": 3432672,
       "source": "screenshots/subshell/control-center.png"
     },
     {
       "destination": "screenshots/subshell/desktop.png",
       "install": true,
       "mode": "0644",
-      "sha256": "320c0040847a5a0007ecf43b16a79942607a950b1a2e12ac97a45c1b392a2fc1",
-      "size": 573180,
+      "sha256": "826481920d71c5aec9acddb5bfd8e2a00296cd70606a522cfe7e90e594c5c448",
+      "size": 3243723,
       "source": "screenshots/subshell/desktop.png"
+    },
+    {
+      "destination": "screenshots/subshell/dock-presets.png",
+      "install": true,
+      "mode": "0644",
+      "sha256": "1f128f85b5e7f5d6ab98b94e26d6e803e0228e716ed1d9ec403f33aee98e207c",
+      "size": 3174422,
+      "source": "screenshots/subshell/dock-presets.png"
+    },
+    {
+      "destination": "screenshots/subshell/launchpad.png",
+      "install": true,
+      "mode": "0644",
+      "sha256": "0c08394af9bf69a5c5ec0a7396eb052bcf749fb6617cb677ddfb34b5c0033007",
+      "size": 1039782,
+      "source": "screenshots/subshell/launchpad.png"
+    },
+    {
+      "destination": "screenshots/subshell/settings.png",
+      "install": true,
+      "mode": "0644",
+      "sha256": "e6eadedd70096c1538c9367c6ee2b9553be1f1c29673ab48f523db0c1dd3a5e7",
+      "size": 2656251,
+      "source": "screenshots/subshell/settings.png"
     },
     {
       "destination": "screenshots/subshell/widgets.png",
@@ -1806,7 +1830,7 @@
       ]
     },
     "core": {
-      "bytes": 39007,
+      "bytes": 39471,
       "files": [
         "LICENSE",
         "NOTICE",
@@ -1821,7 +1845,7 @@
       ]
     },
     "desktop": {
-      "bytes": 8927674,
+      "bytes": 23024118,
       "files": [
         "bin/gokko-icons.py",
         "data/KEYBINDINGS.md",
@@ -2007,6 +2031,9 @@
         "screenshots/launcher/home.png",
         "screenshots/subshell/control-center.png",
         "screenshots/subshell/desktop.png",
+        "screenshots/subshell/dock-presets.png",
+        "screenshots/subshell/launchpad.png",
+        "screenshots/subshell/settings.png",
         "screenshots/subshell/widgets.png",
         "tests/README.md",
         "tests/capture-wallpaper.svg",

@@ -1564,10 +1564,10 @@
     {
       "accent": "#9db4fd",
       "author": "Rickky (0-ss), aethctl, Ryoku Team",
-      "description": "Based on MacShell by Rickky (0-ss). Menu bar, Control Center, Dock, Spotlight, clipboard, window switcher, wallpaper picker, volume popup, lock screen and desktop widgets, each selectable on its own.",
+      "description": "macOS-inspired desktop with Liquid Glass, Spotlight, Control Center and desktop widgets. Optional Enhanced Customization on compatible Ryoku builds adds a customizable Dock, app folders, Launchpad, hot corner and music widgets.",
       "id": "gokko",
       "manifest": "manifest.json",
-      "manifestSha256": "6c5d8a8e5cdf26c97827257a43fd0ac6361dccd9b430175438ce26183b774d30",
+      "manifestSha256": "3b01666cc676f35b3a91ce99502316a2089b6053ef6d02a9875c0d8a18000638",
       "metadata": {
         "resourceDelta": {
           "cpuPct": 0.15,
@@ -1634,8 +1634,8 @@
           "name": "Yellow"
         },
         "desktop": {
-          "bytes": 8927674,
-          "files": 201,
+          "bytes": 23024118,
+          "files": 204,
           "name": "MacShell"
         },
         "desktopWidgets/gokko-widgets": {
@@ -1826,8 +1826,10 @@
       },
       "screenshots": [
         "screenshots/subshell/desktop.png",
-        "screenshots/subshell/control-center.png",
-        "screenshots/subshell/widgets.png"
+        "screenshots/subshell/launchpad.png",
+        "screenshots/subshell/settings.png",
+        "screenshots/subshell/dock-presets.png",
+        "screenshots/subshell/control-center.png"
       ],
       "summary": "macOS-inspired Liquid Glass subshell",
       "surface": "#19171f",

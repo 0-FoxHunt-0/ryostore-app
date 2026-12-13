@@ -1,3 +1,15 @@
+# MacShell listing screenshots
+
+The five current listing images were supplied by aethctl on 2026-12-13 from the live MacShell 0.6.2 development setup with Enhanced Customization enabled. Original PNG captures are included without retouching. The listing thumbnail is a lossless WebP encoding of the desktop capture.
+
+- [desktop](subshell/desktop.png)
+- [launchpad](subshell/launchpad.png)
+- [settings](subshell/settings.png)
+- [dock-presets](subshell/dock-presets.png)
+- [control-center](subshell/control-center.png)
+
+The other component images and capture.json are historical 0.4.1 validation evidence. The historical desktop and Control Center hashes no longer describe the replaced listing images.
+
 # Gokko 0.4.1 native images
 
 These images were captured from Gokko 0.4.1, before 0.5.0 re-adopted MacShell's

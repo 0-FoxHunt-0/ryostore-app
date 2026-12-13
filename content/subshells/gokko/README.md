@@ -5,8 +5,11 @@ Based on MacShell by Rickky (0-ss) (https://github.com/0-ss/MacShell).
 A macOS-inspired Liquid Glass subshell. Every part can be chosen on its own in
 Ryoku Hub, or all together as Desktop > Subshells > MacShell (`gokko-default`).
 
-**0.5.0 is open to Hyperion testers. It loaded and was measured at this version
-in the Hyperion lab on 2026-12-01; owner acceptance continues.**
+MacShell 0.6.2 retains the existing `gokko` installation ID so upgrades preserve user settings.
+
+Enhanced Customization is optional and requires a compatible Ryoku core that provides the Gokko enhancement module. It adds a modular Dock, configurable app folders, Launchpad with a bottom-left hot corner, music and additional widget designs. Spotlight remains the primary launcher. On older Ryoku builds, the standard MacShell components remain available.
+
+[Desktop and Launchpad screenshots](screenshots/README.md).
 
 | Part | Contribution | Reached by |
 |---|---|---|

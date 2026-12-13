@@ -2,7 +2,7 @@ id = "gokko"
 name = "MacShell"
 version = "0.6.2"
 summary = "macOS-inspired Liquid Glass subshell"
-description = """Based on MacShell by Rickky (0-ss). Menu bar, Control Center, Dock, Spotlight, clipboard, window switcher, wallpaper picker, volume popup, lock screen and desktop widgets, each selectable on its own."""
+description = """macOS-inspired desktop with Liquid Glass, Spotlight, Control Center and desktop widgets. Optional Enhanced Customization on compatible Ryoku builds adds a customizable Dock, app folders, Launchpad, hot corner and music widgets."""
 license = "MIT"
 authors = ["Rickky (0-ss)", "aethctl", "Ryoku Team"]
 tags = ["subshell", "top", "macos", "liquid-glass", "dock", "widgets"]
@@ -12,7 +12,7 @@ accent = "#9db4fd"
 surface = "#19171f"
 preview = "preview.webp"
 official = true
-screenshots = ["screenshots/subshell/desktop.png", "screenshots/subshell/control-center.png", "screenshots/subshell/widgets.png"]
+screenshots = ["screenshots/subshell/desktop.png", "screenshots/subshell/launchpad.png", "screenshots/subshell/settings.png", "screenshots/subshell/dock-presets.png", "screenshots/subshell/control-center.png"]
 
 [shell]
 entry = "qml/Scene.qml"
@@ -92,5 +92,5 @@ widget = "qml/components/desktopWidgets/gokko-widgets/Widget.qml"
 [[provides.preset]]
 id = "gokko-default"
 name = "MacShell"
-description = "Every Gokko part together, as MacShell runs."
+description = "Every MacShell part together."
 file = "data/presets/gokko-default.json"
