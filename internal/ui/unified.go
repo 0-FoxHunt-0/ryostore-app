@@ -25,6 +25,7 @@ import (
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 )
 
 const desktopPrefix = "desktop:"
@@ -677,7 +678,7 @@ func (a *App) desktopArtwork(gtx layout.Context, e desktopcatalog.Entry, height 
 	urls := e.Artwork()
 	id := desktopArtworkID(e)
 	if index < len(urls) && a.win != nil {
-		a.loadDesktopArtwork(id, index, urls[index])
+		a.loadDesktopArtwork(id, index, urls[index], e)
 	}
 	if a.desktopSelected == e.ID() {
 		defer artClip(gtx, size).Push(gtx.Ops).Pop()
@@ -791,7 +792,7 @@ func (a *App) desktopStageArtwork(gtx layout.Context, e desktopcatalog.Entry, co
 	}
 	return a.listingHero(gtx, id, e.Name, author, "v"+e.Release.Version, len(urls), func(gtx layout.Context, index int, fit widget.Fit) layout.Dimensions {
 		if index >= 0 && index < len(urls) && a.win != nil {
-			a.loadDesktopArtwork(id, index, urls[index])
+			a.loadDesktopArtwork(id, index, urls[index], e)
 		}
 		if art, ok := a.screenshot(id, index); ok && index < len(urls) {
 			return widget.Image{Src: art, Fit: fit, Position: layout.Center}.Layout(gtx)
@@ -1151,7 +1152,7 @@ func (a *App) classifyReceipt(r desktopcatalog.Receipt) installedReceiptItem {
 		name = r.ID
 	}
 	entry, hasEntry := a.desktopEntryForReceipt(r)
-	hasUpdate := hasEntry && r.Source == "" && entry.Release.Version != "" && entry.Release.Version != r.Version
+	hasUpdate := hasEntry && r.Source == "" && storeorigin.Newer(entry.Release.Version, r.Version)
 
 	isFullShell := false
 	if r.Category == "subshells" && (!hasEntry || !entry.Release.Metadata.ComponentsOnly) {

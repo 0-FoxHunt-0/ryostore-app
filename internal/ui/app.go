@@ -118,6 +118,8 @@ type App struct {
 	moreDesktopCategories                          bool
 	navSelection                                   railSelection
 	desktopEntries                                 []desktopcatalog.Entry
+	desktopRefresh                                 chan []desktopcatalog.Entry
+	desktopSynced                                  bool
 	desktopSelected                                string
 	creatorSelected                                string
 	creatorFilter                                  string
@@ -417,6 +419,17 @@ func (a *App) loop() error {
 }
 
 func (a *App) consumeAsync() {
+	select {
+	case entries := <-a.desktopRefresh:
+		a.desktopRefresh = nil
+		if len(entries) > 0 && a.sourceChoices().Customisations {
+			a.desktopEntries = entries
+			a.desktopSynced = true
+			a.catalogEpoch++
+			a.invalidateDiscoverCache()
+		}
+	default:
+	}
 	select {
 	case result := <-a.desktopResult:
 		a.desktopJob = ""
@@ -1391,6 +1404,20 @@ func (a *App) startCatalogRefresh() {
 		a.softwareStarted = map[model.ProviderKind]bool{}
 	}
 	choices := a.sourceChoices()
+	if choices.Customisations && !a.desktopSynced && a.desktopRefresh == nil && a.win != nil && os.Getenv("RYOSTORE_APP_PREVIEW") != "1" {
+		updates := make(chan []desktopcatalog.Entry, 1)
+		a.desktopRefresh = updates
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			entries, err := desktopcatalog.Refresh(ctx)
+			if err != nil {
+				log.Printf("Ryostore: using the bundled desktop catalogue: %v", err)
+			}
+			updates <- entries
+			a.win.Invalidate()
+		}()
+	}
 	start := func(kind model.ProviderKind, source string, limit time.Duration, load func(context.Context) ([]model.Application, int, error)) {
 		if a.softwareStarted[kind] {
 			return

@@ -72,9 +72,9 @@ func snapshotPath() string {
 		key = enabledSourcesKey(config)
 	}
 	if key == "" {
-		return filepath.Join(revampedCacheDir(), "catalog.json")
+		return filepath.Join(catalogCacheDir(), "catalog.json")
 	}
-	return filepath.Join(revampedCacheDir(), "catalog-"+key+".json")
+	return filepath.Join(catalogCacheDir(), "catalog-"+key+".json")
 }
 
 // encodeSnapshot renders a catalogue for the store: previews already in the

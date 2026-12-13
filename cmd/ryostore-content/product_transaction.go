@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Ryoku-dev/ryostore-app/internal/contentfs"
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 	"io"
 	"math"
 	"net/http"
@@ -209,7 +210,10 @@ func installProductTransaction(ctx context.Context, cache *Cache, category strin
 	if hadReceipt && prior.Destination != expectedDestination {
 		return fmt.Errorf("receipt destination %q is outside the category allowlist", prior.Destination)
 	}
-	if bundledContentOnly && hadDestination {
+	if standaloneContent && hadDestination {
+		if hadReceipt && !removingParts && storeorigin.Newer(prior.Version, entry.Version) {
+			return fmt.Errorf("installed version %s is newer than %s", prior.Version, entry.Version)
+		}
 		if !hadReceipt {
 			return fmt.Errorf("untracked existing installation %s; left in place", dst)
 		}

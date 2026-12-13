@@ -169,3 +169,19 @@ manifest payload hashes, receipts and the shell index, and additionally
 reinstalls and removes each standalone lockscreen. Software sources such as
 Flathub and Nixpkgs are externally maintained; passing bundled-content tests
 does not imply every third-party application can be installed on every host.
+
+## Desktop catalogue refresh
+
+With Customisation enabled, Ryostore opens the bundled catalogue immediately
+and checks [the official subshell registry](https://github.com/Ryoku-dev/ryostore/blob/main/subshells/registry.json)
+in the background. New desktops and newer releases come from that registry.
+A release and all its components use a single manifest. Equal or older
+versions keep the packaged payload, and a published download pause still
+applies. Failed refreshes leave the bundled catalogue available. Fastfetch
+styles and standalone lockscreens remain bundled.
+
+The existing `RYOSTORE_REVAMPED_BASE` or `$XDG_CONFIG_HOME/ryoku/ryostore-revamped-base`
+can point at a desktop mirror or local checkout. A classic `RYOSTORE_BASE`
+override stays separate. Both official store IDs refer to the same installation
+root. Custom source receipts keep their existing namespace. Application
+updates still come from the separate `Ryoku-dev/ryostore-app` repository.

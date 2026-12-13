@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 )
 
 type Receipt struct {
@@ -74,6 +76,9 @@ func ReadReceipts(root string) ([]Receipt, []string) {
 					}
 				}
 				f.Close()
+				if source == "" {
+					r.Source = storeorigin.ReceiptSource(r.Source)
+				}
 				if err != nil || r.Source != source || r.Category != category || r.ID != id || r.Version == "" || !validPath(id) {
 					problems = append(problems, fmt.Sprintf("%s/%s: invalid receipt identity or content", category, id))
 					continue

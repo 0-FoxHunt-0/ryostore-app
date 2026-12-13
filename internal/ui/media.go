@@ -321,17 +321,24 @@ func fetchImage(ctx context.Context, rawURL string) (paint.ImageOp, bool) {
 	if err != nil || len(data) == 0 {
 		return paint.ImageOp{}, false
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return paint.ImageOp{}, false
+	op, ok := decodeArtwork(data)
+	if ok {
+		writeImageCache(rawURL, data)
 	}
-	writeImageCache(rawURL, data)
-	return paint.NewImageOp(img), true
+	return op, ok
 }
 
 func cachedImage(rawURL string) (paint.ImageOp, bool) {
 	data, err := os.ReadFile(imageCachePath(rawURL))
 	if err != nil {
+		return paint.ImageOp{}, false
+	}
+	return decodeArtwork(data)
+}
+
+func decodeArtwork(data []byte) (paint.ImageOp, bool) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 32_000_000/cfg.Height {
 		return paint.ImageOp{}, false
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
@@ -404,13 +411,17 @@ func (a *App) screenshotIndices(appID string) []int {
 }
 
 func desktopArtworkID(e desktopcatalog.Entry) string {
-	sum := sha256.Sum256([]byte(strings.Join(e.Artwork(), "\x00")))
+	sum := sha256.Sum256([]byte(e.Release.StoreBase + "\x00" + e.Release.ManifestSHA + "\x00" + strings.Join(e.Artwork(), "\x00")))
 	return e.CreditID() + ":" + hexenc.EncodeToString(sum[:])
 }
 
-func (a *App) loadDesktopArtwork(id string, index int, rel string) {
+func (a *App) loadDesktopArtwork(id string, index int, rel string, entry desktopcatalog.Entry) {
+	if url := entry.ArtworkURL(rel); url != "" {
+		a.loadImageAsset(id, "screenshot", index, []string{url})
+		return
+	}
 	a.loadImageAssetWithLocal(id, "screenshot", index, nil, func() (paint.ImageOp, bool) {
-		file, err := desktopcatalog.ArtworkPath(rel)
+		file, err := entry.ArtworkPath(rel)
 		if err != nil {
 			return paint.ImageOp{}, false
 		}
@@ -423,14 +434,6 @@ func (a *App) loadDesktopArtwork(id string, index int, rel string) {
 		if err != nil || len(data) >= 16<<20 {
 			return paint.ImageOp{}, false
 		}
-		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-		if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 32_000_000 {
-			return paint.ImageOp{}, false
-		}
-		decoded, _, err := image.Decode(bytes.NewReader(data))
-		if err != nil {
-			return paint.ImageOp{}, false
-		}
-		return paint.NewImageOp(decoded), true
+		return decodeArtwork(data)
 	})
 }

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 )
 
 // sourceEntry is one row of `ryostore sources list --json`. Status is ok or
@@ -114,14 +116,22 @@ func removedNote(installed int) string {
 // listSources describes the official store and stores the user added.
 func listSources(ctx context.Context) []sourceEntry {
 	config, configErr := readSourcesConfig()
-	entries := make([]sourceEntry, 1+len(config.Sources))
+	// Some manually edited configurations already name the official URL.
+	// Do not rewrite them or lose the ownership history of their receipts.
+	var custom []storeSource
+	for _, source := range config.Sources {
+		if !storeorigin.IsOfficialURL(source.URL) {
+			custom = append(custom, source)
+		}
+	}
+	entries := make([]sourceEntry, 1+len(custom))
 	var wg sync.WaitGroup
 	wg.Add(len(entries))
 	go func() {
 		defer wg.Done()
-		entries[0] = describeOfficialSource(ctx, officialRevampedSourceID, "Ryostore", revampedBase(), "subshells/registry.json", []string{"subshells"})
+		entries[0] = describeOfficialSource(ctx, officialExtrasSourceID, "Ryostore", catalogBase(), "subshells/registry.json", []string{"subshells"})
 	}()
-	for i, source := range config.Sources {
+	for i, source := range custom {
 		go func() {
 			defer wg.Done()
 			entries[1+i] = describeUserSource(ctx, source)
@@ -222,7 +232,7 @@ func addSource(ctx context.Context, rawURL, name string, now time.Time) (sourceE
 	if err != nil {
 		return sourceEntry{}, err
 	}
-	if address == extrasBase() || address == revampedBase() || address == defaultExtrasBase || address == defaultRevampedBase {
+	if address == extrasBase() || address == catalogBase() || storeorigin.IsOfficialURL(address) {
 		return sourceEntry{}, fmt.Errorf("that is an official store; it is always on")
 	}
 	if name != "" {
@@ -343,7 +353,7 @@ func setSourceEnabled(id string, enabled bool) (storeSource, error) {
 // dropCatalogSnapshots forgets every launch snapshot after the source set
 // changes, so the next open rebuilds with the stores and installs as they are.
 func dropCatalogSnapshots() {
-	matches, _ := filepath.Glob(filepath.Join(revampedCacheDir(), "catalog*.json"))
+	matches, _ := filepath.Glob(filepath.Join(catalogCacheDir(), "catalog*.json"))
 	for _, match := range matches {
 		_ = os.Remove(match)
 	}

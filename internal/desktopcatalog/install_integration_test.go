@@ -97,11 +97,18 @@ func TestBundledInstallIntegration(t *testing.T) {
 		t.Fatalf("no matching receipt for %s", e.ID())
 		return Receipt{}
 	}
+	t.Setenv("RYOSTORE_REVAMPED_BASE", content)
+	refreshed, err := Refresh(context.Background())
+	if err != nil || len(refreshed) != len(entries) {
+		t.Fatalf("matching store snapshot: %d entries, %v", len(refreshed), err)
+	}
 	bar := find("glasspane", "bar")
 	launcher := find("glasspane", "launcher/glasspane-start")
 	if r := install(bar); r.Holds(launcher) {
 		t.Fatal("bar install claimed uninstalled launcher")
 	}
+	// Exercise the separate store installer with a matching mirror release.
+	launcher.Release.StoreBase = content
 	if r := install(launcher); !r.Holds(bar) {
 		t.Fatal("adding launcher lost installed bar")
 	}

@@ -8,6 +8,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 )
 
 // ReceiptFile is one installed file owned by a Store receipt.
@@ -120,6 +122,9 @@ func readSourceReceipt(source, category, id string) (Receipt, error) {
 	var receipt Receipt
 	if err := decodeOneJSON(raw, &receipt); err != nil {
 		return Receipt{}, fmt.Errorf("receipt %s/%s: %w", category, id, err)
+	}
+	if source == "" {
+		receipt.Source = storeorigin.ReceiptSource(receipt.Source)
 	}
 	if receipt.Source != source {
 		return Receipt{}, fmt.Errorf("receipt %s/%s names source %q, not %q", category, id, receipt.Source, source)

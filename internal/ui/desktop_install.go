@@ -7,6 +7,7 @@ import (
 
 	"gioui.org/layout"
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 )
 
 type desktopInstallResult struct {
@@ -30,6 +31,9 @@ func (a *App) desktopAction(e desktopcatalog.Entry) desktopActionState {
 		action:  "Install",
 		verb:    "install",
 		message: "Install this content from the bundled Ryostore catalogue. Your active desktop will not be changed.",
+	}
+	if e.Release.StoreBase != "" {
+		state.message = "Download and verify this release from Ryostore. Your active desktop will stay the same."
 	}
 	if e.ProductCategory() == "lockscreens" {
 		state.message = "Install this lockscreen locally without changing your active lock screen."
@@ -67,7 +71,10 @@ func (a *App) desktopAction(e desktopcatalog.Entry) desktopActionState {
 		}
 		state.showRemove = desktopcatalog.CanRemove(e, a.desktopReceipts)
 		state.removeEnabled = state.showRemove && a.desktopJob == "" && !a.busy
-		if matched.Source == "" && matched.Version != e.Release.Version {
+		if matched.Source == "" && storeorigin.Newer(matched.Version, e.Release.Version) {
+			state.action, state.verb = "Installed", ""
+			state.message = "Your installed version is newer than this catalogue."
+		} else if matched.Source == "" && matched.Version != e.Release.Version {
 			state.action, state.verb = "Update", "install"
 			state.enabled = !a.busy && a.desktopJob == "" && a.sourceChoices().Customisations && !e.Release.DownloadPaused
 			state.message = "A newer version is available. Install it before applying."

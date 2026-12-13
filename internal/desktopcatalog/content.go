@@ -117,6 +117,10 @@ func Install(ctx context.Context, e Entry) error {
 	if err != nil {
 		return err
 	}
+	if e.Release.StoreBase != "" && e.ProductCategory() == "subshells" {
+		args := []string{"install-store", e.Release.ID, e.Release.Version, e.Release.ManifestSHA}
+		return runContentHelper(ctx, append(args, parts...)...)
+	}
 	command := "install"
 	if e.Category == "fastfetch" {
 		command = "install-fastfetch"

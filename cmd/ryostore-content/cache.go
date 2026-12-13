@@ -73,13 +73,13 @@ func newCache() *Cache {
 	return newSourceCache(base, fallback, extrasCacheDir())
 }
 
-func newRevampedCache() *Cache {
-	base := revampedBase()
+func newCatalogCache() *Cache {
+	base := catalogBase()
 	fallback := ""
-	if base != defaultRevampedBase && revampedBaseOverride() == "" {
-		fallback = defaultRevampedBase
+	if base != defaultCatalogBase && catalogBaseOverride() == "" {
+		fallback = defaultCatalogBase
 	}
-	return newSourceCache(base, fallback, revampedCacheDir())
+	return newSourceCache(base, fallback, catalogCacheDir())
 }
 
 func newSourceCache(base, fallback, dir string) *Cache {
@@ -145,7 +145,7 @@ func (c *Cache) Fetch(ctx context.Context, rel string, refresh bool) ([]byte, So
 			return fb, SourceState{}, nil
 		}
 	}
-	if bundledContentOnly {
+	if standaloneContent {
 		return nil, SourceState{}, ferr
 	}
 	if disk, state, ok := c.readDisk(rel); ok {

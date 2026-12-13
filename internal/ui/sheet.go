@@ -561,6 +561,9 @@ func (a *App) footerStatus() (string, color.NRGBA) {
 	if a.statusBad && a.status != "" {
 		return a.status, colors.bad
 	}
+	if a.desktopSynced && a.sourceChoices().Customisations {
+		return "RYOSTORE · SYNCED", colors.dim
+	}
 	rev := desktopcatalog.Revision()
 	if len(rev) > 7 {
 		rev = rev[:7]

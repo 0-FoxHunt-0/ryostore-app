@@ -9,9 +9,17 @@ import (
 	"strings"
 )
 
-var bundledContentOnly bool
+// Standalone installs must verify existing files and never substitute an old
+// catalogue snapshot for the release the reader selected.
+var standaloneContent bool
 
 func runBundledContent(args []string) error {
+	previous := standaloneContent
+	standaloneContent = true
+	defer func() { standaloneContent = previous }()
+	if len(args) > 0 && (args[0] == "store-registry" || args[0] == "install-store") {
+		return runStoreContent(context.Background(), os.Stdout, args)
+	}
 	if len(args) < 2 {
 		return fmt.Errorf("usage: ryostore-content <verify|install|remove|install-fastfetch|remove-fastfetch|apply-fastfetch|install-lockscreen|remove-lockscreen|apply-part> <absolute content root> ...")
 	}
@@ -22,7 +30,6 @@ func runBundledContent(args []string) error {
 	if err != nil {
 		return err
 	}
-	bundledContentOnly = true
 	cacheDir, err := os.MkdirTemp("", "ryostore-bundled-")
 	if err != nil {
 		return err
@@ -130,16 +137,20 @@ func runBundledContent(args []string) error {
 	if (args[0] != "install" && args[0] != "install-fastfetch" && args[0] != "install-lockscreen") || len(args) < 5 {
 		return fmt.Errorf("invalid installation request")
 	}
-	id, version, hash := args[2], args[3], args[4]
+	return installRequestedProduct(ctx, cache, category, entries, args[2:])
+}
+
+func installRequestedProduct(ctx context.Context, cache *Cache, category string, entries []ProductEntry, request []string) error {
+	id, version, hash := request[0], request[1], request[2]
 	entry, err := findProductEntry(entries, id)
 	if err != nil {
 		return err
 	}
 	if entry.Version != version || entry.ManifestSHA256 != hash {
-		return fmt.Errorf("catalogue and local payload disagree; refresh Ryostore")
+		return fmt.Errorf("the catalogue changed during installation. Refresh Ryostore and try again")
 	}
 	if category != "subshells" {
-		if len(args) != 5 {
+		if len(request) != 3 {
 			return fmt.Errorf("%s entries have no parts", category)
 		}
 		if category == "lockscreens" && id == "clockwork-tape" {
@@ -150,13 +161,13 @@ func runBundledContent(args []string) error {
 		return installProduct(ctx, cache, category, entry)
 	}
 	// A caller selects actual registry parts, never a path or a shell command.
-	for _, key := range args[5:] {
+	for _, key := range request[3:] {
 		if _, ok := entry.Parts[key]; !ok || key == partCore {
 			return fmt.Errorf("unknown part %q", key)
 		}
 	}
 	ctx = withProgress(ctx, newProgressReporter(os.Stderr))
-	if err := newShellItemProvider("subshells", cache).InstallParts(ctx, id, args[5:]); err != nil {
+	if err := newShellItemProvider("subshells", cache).InstallParts(ctx, id, request[3:]); err != nil {
 		return err
 	}
 	reportProgressNow(ctx, "apply", 1, 1)

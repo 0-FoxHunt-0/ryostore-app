@@ -1,6 +1,6 @@
 package main
 
-// The official store is ryoku-dev/ryostore-revamped. A user may add more: a
+// The official store is Ryoku-dev/ryostore. A user may add more: a
 // static tree with a ryostore.json index and one canonical registry per
 // category, exactly the official product format. A store the user added may
 // only serve the categories in userSourceCategories, every one of which installs
@@ -26,11 +26,13 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 )
 
 const (
-	officialExtrasSourceID   = "ryostore"
-	officialRevampedSourceID = "ryostore-revamped"
+	officialExtrasSourceID   = storeorigin.ID
+	officialRevampedSourceID = storeorigin.LegacyID
 	storeIndexName           = "ryostore.json"
 	maxSourceNameRunes       = 48
 	maxSourceDescription     = 280
@@ -373,7 +375,7 @@ func sourceIDFor(name string, taken map[string]bool) string {
 func enabledSourcesKey(config sourcesConfig) string {
 	rows := []string{}
 	for _, source := range config.Sources {
-		if source.Enabled {
+		if source.Enabled && !storeorigin.IsOfficialURL(source.URL) {
 			rows = append(rows, source.ID+"\x00"+source.URL)
 		}
 	}
@@ -563,8 +565,6 @@ func officialItemSource(item Item) (string, string) {
 		return "ryoku", "Ryoku"
 	}
 	switch item.Category {
-	case "subshells", "barstyles", profilesCategory:
-		return officialRevampedSourceID, "Ryostore"
 	case flatpakCategory:
 		return "flathub", "Flathub"
 	case "omarchy-plugins":
@@ -747,7 +747,7 @@ func catalogProviders(ctx context.Context, provs []Provider, refresh bool) []Pro
 	}
 	enabled := []storeSource{}
 	for _, source := range config.Sources {
-		if source.Enabled {
+		if source.Enabled && !storeorigin.IsOfficialURL(source.URL) {
 			enabled = append(enabled, source)
 		}
 	}
@@ -786,6 +786,9 @@ func userSourceInstallProvider(ctx context.Context, sourceID, category string) (
 	source, _, ok := findSource(config, sourceID)
 	if !ok {
 		return nil, fmt.Errorf("no store source %q", sourceID)
+	}
+	if storeorigin.IsOfficialURL(source.URL) {
+		return nil, fmt.Errorf("this source is the official Ryostore catalogue")
 	}
 	if !source.Enabled {
 		return nil, fmt.Errorf("the %s store is turned off", source.Name)

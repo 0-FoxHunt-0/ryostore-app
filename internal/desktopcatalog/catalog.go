@@ -32,6 +32,7 @@ type Part struct {
 }
 
 type Release struct {
+	StoreBase     string              `json:"-"`
 	ID            string              `json:"id"`
 	Name          string              `json:"name"`
 	Version       string              `json:"version"`

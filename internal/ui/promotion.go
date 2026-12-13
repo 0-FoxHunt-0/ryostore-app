@@ -75,7 +75,7 @@ func (a *App) promotionArt(gtx layout.Context, p promotion) layout.Dimensions {
 		artID = desktopArtworkID(*p.desktop)
 		urls := p.desktop.Artwork()
 		if len(urls) > 0 && a.win != nil {
-			a.loadDesktopArtwork(artID, 0, urls[0])
+			a.loadDesktopArtwork(artID, 0, urls[0], *p.desktop)
 		}
 	} else if p.app != nil {
 		a.loadLocalPreview(p.id)
