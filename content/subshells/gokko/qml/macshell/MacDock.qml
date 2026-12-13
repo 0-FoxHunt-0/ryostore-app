@@ -4476,9 +4476,9 @@ Scope {
     }
     // icon of a dock cell; the Trash switches to the "full" icon while there is something in it
     function cellIconSrc(it) {
-        if (it && it.special === "trash" && trashFull) {
-            var p = Quickshell.iconPath("user-trash-full", true);
-            if (p !== "") return p;
+        if (it && it.special === "trash") {
+            const full = trashFull ? Quickshell.iconPath("user-trash-full", true) : "";
+            return full || Quickshell.iconPath("user-trash", true) || Qt.resolvedUrl("assets/trash.svg");
         }
         return iconSrc(it ? it.icon : "");
     }

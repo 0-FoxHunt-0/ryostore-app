@@ -1567,7 +1567,7 @@
       "description": "Based on MacShell by Rickky (0-ss). Menu bar, Control Center, Dock, Spotlight, clipboard, window switcher, wallpaper picker, volume popup, lock screen and desktop widgets, each selectable on its own.",
       "id": "gokko",
       "manifest": "manifest.json",
-      "manifestSha256": "43009362e155c85f90361938242b7b81642623333d29c2e33497b8293454b637",
+      "manifestSha256": "357a8c08072bd3ed38513df849aacc273e724b1826188832d2df9ae2df6838b1",
       "metadata": {
         "resourceDelta": {
           "cpuPct": 0.15,
@@ -1584,13 +1584,13 @@
       "origin": "upstream",
       "parts": {
         "bar": {
-          "bytes": 3982780,
-          "files": 74,
+          "bytes": 3983637,
+          "files": 75,
           "name": "Gokko"
         },
         "clipboard/gokko-clipboard": {
-          "bytes": 3983426,
-          "files": 74,
+          "bytes": 3984283,
+          "files": 75,
           "name": "Gokko Clipboard"
         },
         "colorscheme/gokko-blue": {
@@ -1634,23 +1634,23 @@
           "name": "Yellow"
         },
         "desktop": {
-          "bytes": 8782937,
-          "files": 198,
+          "bytes": 8783794,
+          "files": 199,
           "name": "Gokko"
         },
         "desktopWidgets/gokko-widgets": {
-          "bytes": 3990886,
-          "files": 77,
+          "bytes": 3991743,
+          "files": 78,
           "name": "Gokko Widgets"
         },
         "dock/gokko-dock": {
-          "bytes": 3983494,
-          "files": 74,
+          "bytes": 3984351,
+          "files": 75,
           "name": "Gokko Dock"
         },
         "launcher/gokko-spotlight": {
-          "bytes": 3984320,
-          "files": 75,
+          "bytes": 3985177,
+          "files": 76,
           "name": "Gokko Spotlight"
         },
         "lockscreen/gokko-lock": {
@@ -1659,13 +1659,13 @@
           "name": "Gokko Lock Screen"
         },
         "osd/gokko-osd": {
-          "bytes": 3983623,
-          "files": 74,
+          "bytes": 3984480,
+          "files": 75,
           "name": "Gokko Volume and Brightness"
         },
         "overview/gokko-switcher": {
-          "bytes": 3983471,
-          "files": 74,
+          "bytes": 3984328,
+          "files": 75,
           "name": "Gokko Window Switcher"
         },
         "preset/gokko-blue": {
@@ -1754,13 +1754,13 @@
           "name": "Yellow Light"
         },
         "sidebar/gokko-control-center": {
-          "bytes": 3983787,
-          "files": 74,
+          "bytes": 3984644,
+          "files": 75,
           "name": "Gokko Control Center"
         },
         "wallpaperPicker/gokko-wallpapers": {
-          "bytes": 3983470,
-          "files": 74,
+          "bytes": 3984327,
+          "files": 75,
           "name": "Gokko Wallpapers"
         }
       },

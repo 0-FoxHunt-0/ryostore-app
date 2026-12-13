@@ -902,8 +902,8 @@
       "destination": "qml/macshell/MacDock.qml",
       "install": true,
       "mode": "0644",
-      "sha256": "48fa11e3397311aa915d1c87436e32baaa178263cb1479d4ed086d356e7d85b0",
-      "size": 374919,
+      "sha256": "3b97604088534bf4aeea472f82a3318afbc9bd1248c3228065da7e705cda4d1b",
+      "size": 374998,
       "source": "qml/macshell/MacDock.qml"
     },
     {
@@ -1217,6 +1217,14 @@
       "sha256": "55aa758b0164c2e929f7eede0411caa7ffa44a7f840f9d09f70c0bc989a13a43",
       "size": 1986,
       "source": "qml/macshell/assets/tone.sh"
+    },
+    {
+      "destination": "qml/macshell/assets/trash.svg",
+      "install": true,
+      "mode": "0644",
+      "sha256": "55b49dcc9cbfe43d1e3e9c82edc9d625879321d929433fe4d4c058896e6d8c8c",
+      "size": 778,
+      "source": "qml/macshell/assets/trash.svg"
     },
     {
       "destination": "qml/macshell/burn.frag",
@@ -1590,7 +1598,7 @@
   "id": "gokko",
   "parts": {
     "bar": {
-      "bytes": 3982780,
+      "bytes": 3983637,
       "files": [
         "qml/components/bar/gokko/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -1647,6 +1655,7 @@
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
         "qml/macshell/assets/tone.sh",
+        "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
         "qml/macshell/dockglass.frag",
         "qml/macshell/dust.frag.qsb",
@@ -1659,7 +1668,7 @@
       ]
     },
     "clipboard/gokko-clipboard": {
-      "bytes": 3983426,
+      "bytes": 3984283,
       "files": [
         "qml/components/clipboard/gokko-clipboard/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -1716,6 +1725,7 @@
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
         "qml/macshell/assets/tone.sh",
+        "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
         "qml/macshell/dockglass.frag",
         "qml/macshell/dust.frag.qsb",
@@ -1791,7 +1801,7 @@
       ]
     },
     "desktop": {
-      "bytes": 8782937,
+      "bytes": 8783794,
       "files": [
         "bin/gokko-icons.py",
         "data/KEYBINDINGS.md",
@@ -1938,6 +1948,7 @@
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
         "qml/macshell/assets/tone.sh",
+        "qml/macshell/assets/trash.svg",
         "qml/macshell/burn.frag",
         "qml/macshell/burn.frag.qsb",
         "qml/macshell/contourglow.frag",
@@ -1984,7 +1995,7 @@
       ]
     },
     "desktopWidgets/gokko-widgets": {
-      "bytes": 3990886,
+      "bytes": 3991743,
       "files": [
         "qml/components/desktopWidgets/gokko-widgets/Widget.qml",
         "qml/components/desktopWidgets/gokko-widgets/roster.json",
@@ -2044,6 +2055,7 @@
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
         "qml/macshell/assets/tone.sh",
+        "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
         "qml/macshell/dockglass.frag",
         "qml/macshell/dust.frag.qsb",
@@ -2056,7 +2068,7 @@
       ]
     },
     "dock/gokko-dock": {
-      "bytes": 3983494,
+      "bytes": 3984351,
       "files": [
         "qml/components/dock/gokko-dock/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -2113,6 +2125,7 @@
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
         "qml/macshell/assets/tone.sh",
+        "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
         "qml/macshell/dockglass.frag",
         "qml/macshell/dust.frag.qsb",
@@ -2125,7 +2138,7 @@
       ]
     },
     "launcher/gokko-spotlight": {
-      "bytes": 3984320,
+      "bytes": 3985177,
       "files": [
         "qml/components/launcher/gokko-spotlight/Main.qml",
         "qml/components/launcher/gokko-spotlight/Preview.qml",
@@ -2183,6 +2196,7 @@
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
         "qml/macshell/assets/tone.sh",
+        "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
         "qml/macshell/dockglass.frag",
         "qml/macshell/dust.frag.qsb",
@@ -2216,7 +2230,7 @@
       ]
     },
     "osd/gokko-osd": {
-      "bytes": 3983623,
+      "bytes": 3984480,
       "files": [
         "qml/components/osd/gokko-osd/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -2273,6 +2287,7 @@
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
         "qml/macshell/assets/tone.sh",
+        "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
         "qml/macshell/dockglass.frag",
         "qml/macshell/dust.frag.qsb",
@@ -2285,7 +2300,7 @@
       ]
     },
     "overview/gokko-switcher": {
-      "bytes": 3983471,
+      "bytes": 3984328,
       "files": [
         "qml/components/overview/gokko-switcher/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -2342,6 +2357,7 @@
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
         "qml/macshell/assets/tone.sh",
+        "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
         "qml/macshell/dockglass.frag",
         "qml/macshell/dust.frag.qsb",
@@ -2456,7 +2472,7 @@
       ]
     },
     "sidebar/gokko-control-center": {
-      "bytes": 3983787,
+      "bytes": 3984644,
       "files": [
         "qml/components/sidebar/gokko-control-center/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -2513,6 +2529,7 @@
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
         "qml/macshell/assets/tone.sh",
+        "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
         "qml/macshell/dockglass.frag",
         "qml/macshell/dust.frag.qsb",
@@ -2525,7 +2542,7 @@
       ]
     },
     "wallpaperPicker/gokko-wallpapers": {
-      "bytes": 3983470,
+      "bytes": 3984327,
       "files": [
         "qml/components/wallpaperPicker/gokko-wallpapers/Main.qml",
         "qml/gokko/runtime/Runtime.qml",
@@ -2582,6 +2599,7 @@
         "qml/macshell/assets/open-path.sh",
         "qml/macshell/assets/recent-files.sh",
         "qml/macshell/assets/tone.sh",
+        "qml/macshell/assets/trash.svg",
         "qml/macshell/contourglow.frag.qsb",
         "qml/macshell/dockglass.frag",
         "qml/macshell/dust.frag.qsb",
