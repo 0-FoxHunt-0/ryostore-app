@@ -42,6 +42,7 @@ Scope {
         active: root.settingsReady && root.enhancedCustomization && !!root.hub?.supportsEnhancement
             && (root.dockEnabled || root.hub.dockUsers === 0)
         source: active ? root.hub.enhancementSource : ""
+        onLoaded: item.runtime = root.hub
     }
     property bool dockEnabled: true      // false = no Dock at all (settings window stays available)
     property bool settingsEnabled: true  // false = keep the System Settings window closed

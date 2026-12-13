@@ -21,6 +21,7 @@ Singleton {
     // ── who uses which part (entries count themselves in and out) ──
     property int barUsers: 0
     readonly property url enhancementSource: Ryoku.Shells.gokkoEnhancement || ""
+    readonly property url widgetMaterialUrl: Qt.resolvedUrl("../widgets/WidgetMaterial.qml")
     property bool restoreEnhancement: false
     readonly property bool supportsEnhancement: fullUsers > 0 && Ryoku.Dock.design === "gokko-dock"
         && !!String(enhancementSource)
