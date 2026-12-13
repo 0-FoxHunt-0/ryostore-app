@@ -310,16 +310,16 @@
       "destination": "item.toml",
       "install": true,
       "mode": "0644",
-      "sha256": "93f1ee4c3ff99b7775643637b8340a523b7d9760996c1c22d0b39f48a277d852",
-      "size": 3883,
+      "sha256": "254617abaae92d8a09d6189c104a46a32bf73e65e1dc1380e89f06fd368b29da",
+      "size": 3888,
       "source": "item.toml"
     },
     {
       "destination": "preview.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "f4b62e49e5f9a34449ec19aa0e782a778008df46f89f30ea1cf9d04468d6d41d",
-      "size": 2066946,
+      "sha256": "b251f1a759cafc3613b998499664dd37219968d6c24f68bee24d67b59cac1290",
+      "size": 2064752,
       "source": "preview.webp"
     },
     {
@@ -2102,8 +2102,8 @@
       "destination": "screenshots/README.md",
       "install": true,
       "mode": "0644",
-      "sha256": "381cede7688165e0ac643943eefcb2c8a13cad2712703c7e6e09f62d5147bce3",
-      "size": 2327,
+      "sha256": "295b266a5750a00af95950483e2000148b32aed893ab13f92fa1553c545354c3",
+      "size": 2459,
       "source": "screenshots/README.md"
     },
     {
@@ -2187,44 +2187,44 @@
       "source": "screenshots/launcher/home.png"
     },
     {
-      "destination": "screenshots/subshell/control-center.png",
+      "destination": "screenshots/subshell/control-center.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "057d2481d1e1d5e188939584d45e3a084074ac05ef7c1f79bae296b6b9cfe284",
-      "size": 3432672,
-      "source": "screenshots/subshell/control-center.png"
+      "sha256": "5b0daeb9a1ed3cadb87e151aa7e0a74ab23f15aabda191ac6de5cafaea802d59",
+      "size": 2285622,
+      "source": "screenshots/subshell/control-center.webp"
     },
     {
-      "destination": "screenshots/subshell/desktop.png",
+      "destination": "screenshots/subshell/desktop.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "826481920d71c5aec9acddb5bfd8e2a00296cd70606a522cfe7e90e594c5c448",
-      "size": 3243723,
-      "source": "screenshots/subshell/desktop.png"
+      "sha256": "b251f1a759cafc3613b998499664dd37219968d6c24f68bee24d67b59cac1290",
+      "size": 2064752,
+      "source": "screenshots/subshell/desktop.webp"
     },
     {
-      "destination": "screenshots/subshell/dock-presets.png",
+      "destination": "screenshots/subshell/dock-presets.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "1f128f85b5e7f5d6ab98b94e26d6e803e0228e716ed1d9ec403f33aee98e207c",
-      "size": 3174422,
-      "source": "screenshots/subshell/dock-presets.png"
+      "sha256": "d327e2fcb8b3e59d7c395e064180fafca64f69a06dd1df597ee6f6eff770b94b",
+      "size": 1971204,
+      "source": "screenshots/subshell/dock-presets.webp"
     },
     {
-      "destination": "screenshots/subshell/launchpad.png",
+      "destination": "screenshots/subshell/launchpad.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "0c08394af9bf69a5c5ec0a7396eb052bcf749fb6617cb677ddfb34b5c0033007",
-      "size": 1039782,
-      "source": "screenshots/subshell/launchpad.png"
+      "sha256": "53362a15f2bd75f69da956a856cfaf74f6912082470f35f0aaaa0660873b5b85",
+      "size": 563242,
+      "source": "screenshots/subshell/launchpad.webp"
     },
     {
-      "destination": "screenshots/subshell/settings.png",
+      "destination": "screenshots/subshell/settings.webp",
       "install": true,
       "mode": "0644",
-      "sha256": "e6eadedd70096c1538c9367c6ee2b9553be1f1c29673ab48f523db0c1dd3a5e7",
-      "size": 2656251,
-      "source": "screenshots/subshell/settings.png"
+      "sha256": "fccd2dfcf46dfd3796d1047d3e7f4398b344a1f9723093872621232bcc2a2c90",
+      "size": 1686796,
+      "source": "screenshots/subshell/settings.webp"
     },
     {
       "destination": "screenshots/subshell/widgets.png",
@@ -2478,7 +2478,7 @@
       ]
     },
     "core": {
-      "bytes": 39529,
+      "bytes": 39534,
       "files": [
         "LICENSE",
         "NOTICE",
@@ -2493,7 +2493,7 @@
       ]
     },
     "desktop": {
-      "bytes": 23554777,
+      "bytes": 18577481,
       "files": [
         "bin/gokko-icons.py",
         "data/KEYBINDINGS.md",
@@ -2758,11 +2758,11 @@
         "screenshots/launcher/apps.png",
         "screenshots/launcher/emoji.png",
         "screenshots/launcher/home.png",
-        "screenshots/subshell/control-center.png",
-        "screenshots/subshell/desktop.png",
-        "screenshots/subshell/dock-presets.png",
-        "screenshots/subshell/launchpad.png",
-        "screenshots/subshell/settings.png",
+        "screenshots/subshell/control-center.webp",
+        "screenshots/subshell/desktop.webp",
+        "screenshots/subshell/dock-presets.webp",
+        "screenshots/subshell/launchpad.webp",
+        "screenshots/subshell/settings.webp",
         "screenshots/subshell/widgets.png",
         "tests/README.md",
         "tests/capture-wallpaper.svg",

@@ -1567,7 +1567,7 @@
       "description": "macOS-inspired desktop with Liquid Glass, Spotlight, Control Center and desktop widgets. Optional bundled Enhanced Customization adds a customizable Dock, app folders, Launchpad, hot corner and music widgets.",
       "id": "gokko",
       "manifest": "manifest.json",
-      "manifestSha256": "256798a3cd1279352b7d6f821f5b6a00c66338a6d0d3b393296731723ee78585",
+      "manifestSha256": "c87c4f64cfcb55dbff9dbf915a331622705f3dc53e6d49b0630f29883ac0d411",
       "metadata": {
         "resourceDelta": {
           "cpuPct": 0.15,
@@ -1634,7 +1634,7 @@
           "name": "Yellow"
         },
         "desktop": {
-          "bytes": 23554777,
+          "bytes": 18577481,
           "files": 285,
           "name": "MacShell"
         },
@@ -1825,11 +1825,11 @@
         ]
       },
       "screenshots": [
-        "screenshots/subshell/desktop.png",
-        "screenshots/subshell/launchpad.png",
-        "screenshots/subshell/settings.png",
-        "screenshots/subshell/dock-presets.png",
-        "screenshots/subshell/control-center.png"
+        "screenshots/subshell/desktop.webp",
+        "screenshots/subshell/launchpad.webp",
+        "screenshots/subshell/settings.webp",
+        "screenshots/subshell/dock-presets.webp",
+        "screenshots/subshell/control-center.webp"
       ],
       "summary": "macOS-inspired Liquid Glass subshell",
       "surface": "#19171f",

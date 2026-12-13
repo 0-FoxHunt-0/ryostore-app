@@ -12,7 +12,7 @@ accent = "#9db4fd"
 surface = "#19171f"
 preview = "preview.webp"
 official = true
-screenshots = ["screenshots/subshell/desktop.png", "screenshots/subshell/launchpad.png", "screenshots/subshell/settings.png", "screenshots/subshell/dock-presets.png", "screenshots/subshell/control-center.png"]
+screenshots = ["screenshots/subshell/desktop.webp", "screenshots/subshell/launchpad.webp", "screenshots/subshell/settings.webp", "screenshots/subshell/dock-presets.webp", "screenshots/subshell/control-center.webp"]
 
 [shell]
 entry = "qml/Scene.qml"
