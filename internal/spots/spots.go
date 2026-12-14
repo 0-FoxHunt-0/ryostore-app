@@ -25,8 +25,9 @@ const (
 
 const (
 	maxBoard = 64 << 10
-	// Every is how often the cards are asked for again.
-	Every = time.Hour
+	// Every is how often the cards are asked for again: as long as the booking
+	// page lets its answer be kept.
+	Every = 5 * time.Minute
 )
 
 type State string
@@ -124,19 +125,18 @@ func saved() string {
 	return filepath.Join(root, "ryostore-app", "spots.json")
 }
 
-// Saved is the last good answer, and whether it is too new to ask again.
-func Saved() (Board, bool) {
+// Saved is the last good answer, shown until a new one is in.
+func Saved() Board {
 	info, err := os.Stat(saved())
 	if err != nil || info.Size() > maxBoard {
-		return Board{}, false
+		return Board{}
 	}
 	data, err := os.ReadFile(saved())
 	if err != nil {
-		return Board{}, false
+		return Board{}
 	}
-	b, err := Parse(data)
-	age := time.Since(info.ModTime())
-	return b, err == nil && age >= 0 && age < Every
+	b, _ := Parse(data)
+	return b
 }
 
 // Fetch asks the booking page and keeps a good answer. It sends nothing about

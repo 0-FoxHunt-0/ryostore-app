@@ -2,11 +2,16 @@ package ui
 
 import (
 	"image"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"gioui.org/app"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -18,6 +23,53 @@ func spotBoard() spots.Board {
 	return spots.Board{Booking: true, Week: 10, Month: 30, Spots: []spots.Spot{
 		{State: spots.Open}, {State: spots.Reserved}, {State: spots.Booked, Name: "Example repo", Line: "Finds files.", Link: link},
 	}}
+}
+
+type answers func(*http.Request) (*http.Response, error)
+
+func (f answers) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Reopening the store has to show a spot booked a moment ago.
+func TestASavedCopyDoesNotStopTheStoreAsking(t *testing.T) {
+	a := treeFixture(t)
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	saved := filepath.Join(cache, "ryostore-app", "spots.json")
+	const open = `{"booking":true,"week":10,"month":30,"spots":[{"state":"open"},{"state":"open"},{"state":"open"}]}`
+	if err := os.MkdirAll(filepath.Dir(saved), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(saved, []byte(open), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	asked := make(chan struct{}, 4)
+	was := http.DefaultClient.Transport
+	t.Cleanup(func() { http.DefaultClient.Transport = was })
+	http.DefaultClient.Transport = answers(func(*http.Request) (*http.Response, error) {
+		defer func() { asked <- struct{}{} }()
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(strings.Replace(open, `"open"`, `"booked","name":"Repo"`, 1)))}, nil
+	})
+	a.win = new(app.Window)
+	now := time.Now()
+	a.loadSpots(now)
+	select {
+	case <-asked:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the saved copy kept the store from asking")
+	}
+	for end := time.Now().Add(2 * time.Second); a.spotBoard().Spots[0].State != spots.Booked; {
+		if time.Now().After(end) {
+			t.Fatal("the booked spot never showed")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	a.loadSpots(now.Add(time.Minute))
+	a.loadSpots(now.Add(5 * time.Minute))
+	<-asked
+	time.Sleep(50 * time.Millisecond)
+	if len(asked) != 0 {
+		t.Fatal("asked again within five minutes")
+	}
 }
 
 func TestSponsoredComesAfterFeatured(t *testing.T) {

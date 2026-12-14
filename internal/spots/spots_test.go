@@ -101,7 +101,7 @@ func TestFetchKeepsTheLastGoodCopy(t *testing.T) {
 		w.Write([]byte(answer))
 	}))
 	defer srv.Close()
-	if _, fresh := Saved(); fresh {
+	if len(Saved().Spots) != 0 {
 		t.Fatal("a copy before the first answer")
 	}
 	if _, err := fetch(t.Context(), srv.URL); err != nil || asked != 1 {
@@ -111,7 +111,7 @@ func TestFetchKeepsTheLastGoodCopy(t *testing.T) {
 	if _, err := fetch(t.Context(), srv.URL); err == nil {
 		t.Fatal("a page was read as spots")
 	}
-	if b, fresh := Saved(); !fresh || b.Spots[1].Name != "Repo" {
+	if b := Saved(); len(b.Spots) != 3 || b.Spots[1].Name != "Repo" {
 		t.Fatalf("the good copy is gone: %+v", b)
 	}
 }

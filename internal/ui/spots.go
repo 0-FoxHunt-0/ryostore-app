@@ -18,20 +18,16 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
-// loadSpots starts from the saved copy and asks again at most once an hour.
+// loadSpots shows the saved copy at once, and asks when the store opens and
+// every few minutes after.
 func (a *App) loadSpots(now time.Time) {
 	if a.win == nil || now.Sub(a.spotsAsked) < spots.Every {
 		return
 	}
-	first := a.spotsAsked.IsZero()
-	a.spotsAsked = now
-	if first {
-		board, fresh := spots.Saved()
-		a.setSpots(board)
-		if fresh {
-			return
-		}
+	if a.spotsAsked.IsZero() {
+		a.setSpots(spots.Saved())
 	}
+	a.spotsAsked = now
 	go func() {
 		if board, err := spots.Fetch(context.Background()); err == nil {
 			a.setSpots(board)
