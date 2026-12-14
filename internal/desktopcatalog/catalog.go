@@ -65,8 +65,8 @@ type Category struct{ ID, Label string }
 var Categories = []Category{
 	{"subshells", "Subshells"}, {"bar", "Bars"}, {"colorscheme", "Colour themes"},
 	{"launcher", "App launchers"}, {"desktopWidgets", "Widgets"}, {"dock", "Docks"},
-	{"fastfetch", "Fastfetch"}, {"settings", "Settings panels"}, {"notification", "Notifications"},
-	{"preset", "Presets"}, {"lockscreen", "Lock screens"}, {"wallpaperPicker", "Wallpaper pickers"},
+	{"fastfetch", "Fastfetch"}, {"lockscreen", "Lock screens"}, {"settings", "Settings panels"}, {"notification", "Notifications"},
+	{"preset", "Presets"}, {"wallpaperPicker", "Wallpaper pickers"},
 	{"sidebar", "Sidebars"}, {"osd", "On-screen displays"}, {"powerMenu", "Power menus"},
 	{"clipboard", "Clipboard panels"}, {"recording", "Recording panels"}, {"overview", "Overviews"},
 	{"polkit", "Authentication"}, {"cheatsheet", "Keybind guides"},
