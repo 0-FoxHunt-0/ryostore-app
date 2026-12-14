@@ -377,25 +377,36 @@ func isHTTPURL(value string) bool {
 	return strings.HasPrefix(value, "https://") || strings.HasPrefix(value, "http://")
 }
 
+// cleanHTML keeps the paragraphs and lists of a description as plain text. In
+// HTML a line break in the source means nothing.
 func cleanHTML(value string) string {
-	value = strings.ReplaceAll(value, "</p>", "\n\n")
-	value = strings.ReplaceAll(value, "</li>", "\n")
-	value = strings.ReplaceAll(value, "<br>", "\n")
-	value = strings.ReplaceAll(value, "<br/>", "\n")
-	value = strings.ReplaceAll(value, "<br />", "\n")
-	value = tags.ReplaceAllString(value, "")
-	value = html.UnescapeString(value)
-
-	paragraphs := strings.Split(value, "\n")
-	out := make([]string, 0, len(paragraphs))
-	for _, paragraph := range paragraphs {
-		paragraph = strings.Join(strings.Fields(paragraph), " ")
-		if paragraph != "" {
-			out = append(out, paragraph)
-		}
+	if tags.MatchString(value) {
+		value = strings.Join(strings.Fields(value), " ")
 	}
-	return strings.Join(out, "\n\n")
+	value = htmlBreaks.Replace(value)
+	value = html.UnescapeString(tags.ReplaceAllString(value, ""))
+
+	var out strings.Builder
+	list := false
+	for _, line := range strings.Split(value, "\n") {
+		line = strings.Join(strings.Fields(line), " ")
+		if line == "" {
+			continue
+		}
+		point := strings.HasPrefix(line, "• ")
+		if out.Len() > 0 {
+			out.WriteString("\n")
+			if !point || !list {
+				out.WriteString("\n")
+			}
+		}
+		out.WriteString(line)
+		list = point
+	}
+	return out.String()
 }
+
+var htmlBreaks = strings.NewReplacer("</p>", "\n", "<li>", "\n• ", "</li>", "\n", "</ul>", "\n", "</ol>", "\n", "<br>", "\n", "<br/>", "\n", "<br />", "\n")
 
 // doWithRetry sends a search page up to three times: Flathub's large pages
 // sometimes miss the header deadline once and succeed straight after.
