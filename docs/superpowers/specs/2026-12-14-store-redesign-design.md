@@ -37,7 +37,8 @@ field; the folders; the person's picture and name at the foot, with Settings.
 - One folder is open at a time. Opening a page opens its folder. Pressing an open
   folder closes it.
 - Each row carries its number of items. Library carries a dot while there are
-  updates. An empty category has no row.
+  updates. An empty category has no row, except Rices, whose
+  page says how to share the first one.
 - Arrow keys move, right opens, left closes or goes to the folder, Enter opens the
   page. `/` and Ctrl+F go to search.
 - In Lithic: numerals, leader lines, kanji and branch lines. In Material, Adwaita
