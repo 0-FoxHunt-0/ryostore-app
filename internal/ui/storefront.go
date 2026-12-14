@@ -64,6 +64,9 @@ func (a *App) discoverSections() []discoverSection {
 	if featured := a.featuredDesktopEntries(); a.sourceChoices().Customisations && len(featured) > 0 {
 		out = append(out, discoverSection{"featured", "Featured subshells", a.cards(featured), "subshells", func() { a.navigate(desktopPrefix + "subshells") }})
 	}
+	if a.spotBoard().Shown(time.Now()) {
+		out = append(out, discoverSection{id: "sponsored", title: "Sponsored", build: a.sponsoredRow})
+	}
 	if makers := a.creatorProfiles(); len(makers) > 0 {
 		makers = makers[:min(3, len(makers))]
 		out = append(out, discoverSection{"creators", "Creators", func(gtx layout.Context) layout.Dimensions {
@@ -114,6 +117,7 @@ func (a *App) newest(shown []desktopcatalog.Entry) []desktopcatalog.Entry {
 }
 
 func (a *App) editorialStorefront(gtx layout.Context) layout.Dimensions {
+	a.loadSpots(gtx.Now)
 	sections := a.discoverSections()
 	return a.scrollList(gtx, &a.storefrontList, len(sections)+1, func(gtx layout.Context, index int) layout.Dimensions {
 		return layout.Inset{Bottom: 28}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

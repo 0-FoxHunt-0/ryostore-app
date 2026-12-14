@@ -33,6 +33,7 @@ import (
 	"github.com/Ryoku-dev/ryostore-app/internal/platform"
 	"github.com/Ryoku-dev/ryostore-app/internal/provider"
 	"github.com/Ryoku-dev/ryostore-app/internal/service"
+	"github.com/Ryoku-dev/ryostore-app/internal/spots"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
 	"github.com/Ryoku-dev/ryostore-app/internal/updater"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
@@ -260,6 +261,8 @@ type App struct {
 	discoverCats         []string
 	discoverCount        int
 	sourceCounts         map[string]int
+	spots                spots.Board // under mu
+	spotsAsked           time.Time
 	installedIDs         map[string]struct{}
 
 	txCh       chan txResult

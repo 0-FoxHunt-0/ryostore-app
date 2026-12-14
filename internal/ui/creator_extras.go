@@ -15,7 +15,7 @@ import (
 func creatorGitHubURL(login string) string { return "https://github.com/" + login }
 
 // openLink hands a URL to the desktop's browser without waiting for it.
-func openLink(url string) {
+var openLink = func(url string) {
 	cmd := exec.Command("xdg-open", url)
 	if cmd.Start() == nil {
 		go cmd.Wait()
