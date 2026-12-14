@@ -125,7 +125,7 @@ never read, so they can't be handed out for free either.
 
 ### Sponsored spots
 
-The app reads `https://promote.ryoku.dev/spots.json` when Discover opens, at
+The app reads `https://ai.ryoku.dev/web/api/spots` when Discover opens, at
 most once an hour, and keeps the last good copy. Three cards, always three:
 
 - **Open:** "Put your project here", "A GitHub repository or a website", the
@@ -141,7 +141,7 @@ open and names the next free week. A booking that isn't approved yet shows only
 either.
 
 The heading says "Sponsored" in every style. The app loads pictures from
-promote.ryoku.dev only, never from the advertiser, sends nothing about the
+ai.ryoku.dev only, never from the advertiser, sends nothing about the
 person, and opens links in the browser only on a click. Only `https` links are
 opened. With no connection and no saved copy, the whole row is left out. A live
 spot past its end date is drawn as open, even from a saved copy.

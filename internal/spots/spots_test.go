@@ -10,10 +10,10 @@ import (
 
 var now = time.Date(2027, 1, 20, 12, 0, 0, 0, time.UTC)
 
-const board = `{"booking":true,"launched":true,"week":20,"month":60,"spots":[
+const board = `{"booking":true,"launched":true,"week":10,"month":30,"spots":[
 {"state":"open","next":"2027-02-01T00:00:00Z"},
-{"state":"booked","name":"Repo","line":"Finds files.","picture":"https://promote.ryoku.dev/p/a.webp","link":"https://github.com/example/repo","start":"2027-01-25T00:00:00Z","end":"2027-02-01T00:00:00Z"},
-{"state":"live","name":"Site","line":"Guides.","picture":"https://promote.ryoku.dev/p/b.webp","link":"https://example.org","start":"2027-01-11T00:00:00Z","end":"2027-01-25T00:00:00Z"}]}`
+{"state":"booked","name":"Repo","line":"Finds files.","picture":"https://ai.ryoku.dev/web/api/spots/pictures/a.webp","link":"https://github.com/example/repo","start":"2027-01-25T00:00:00Z","end":"2027-02-01T00:00:00Z"},
+{"state":"live","name":"Site","line":"Guides.","picture":"https://ai.ryoku.dev/web/api/spots/pictures/b.webp","link":"https://example.org","start":"2027-01-11T00:00:00Z","end":"2027-01-25T00:00:00Z"}]}`
 
 func TestParse(t *testing.T) {
 	b, err := Parse([]byte(board))
@@ -21,7 +21,7 @@ func TestParse(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := b.At(now)
-	if at[0].State != Open || at[1].State != Booked || at[2].State != Live || b.Week != 20 || b.Month != 60 || at[0].Next.Day() != 1 {
+	if at[0].State != Open || at[1].State != Booked || at[2].State != Live || b.Week != 10 || b.Month != 30 || at[0].Next.Day() != 1 {
 		t.Fatalf("%+v", b)
 	}
 }
@@ -29,9 +29,9 @@ func TestParse(t *testing.T) {
 // What cannot be trusted is refused whole or left out, never shown.
 func TestParseRefuses(t *testing.T) {
 	for name, in := range map[string]string{
-		"two spots":          `{"booking":true,"week":20,"month":60,"spots":[{"state":"open"},{"state":"open"}]}`,
+		"two spots":          `{"booking":true,"week":10,"month":30,"spots":[{"state":"open"},{"state":"open"}]}`,
 		"an unknown state":   strings.Replace(board, `"booked"`, `"paid"`, 1),
-		"no price":           strings.Replace(board, `"week":20`, `"week":0`, 1),
+		"no price":           strings.Replace(board, `"week":10`, `"week":0`, 1),
 		"a nameless booking": strings.Replace(board, `"name":"Repo"`, `"name":" "`, 1),
 		"a page":             `<!doctype html>`,
 		"too much":           board + strings.Repeat(" ", maxBoard),
@@ -43,8 +43,8 @@ func TestParseRefuses(t *testing.T) {
 }
 
 func TestOnlySafeAddresses(t *testing.T) {
-	for _, bad := range []string{"http://promote.ryoku.dev/p/a.webp", "https://promote.ryoku.dev.example.org/a.webp", "https://promote.ryoku.dev@example.org/a.webp", "https://example.org/a.webp"} {
-		b, err := Parse([]byte(strings.Replace(board, "https://promote.ryoku.dev/p/a.webp", bad, 1)))
+	for _, bad := range []string{"http://ai.ryoku.dev/web/api/spots/pictures/a.webp", "https://ai.ryoku.dev.example.org/a.webp", "https://ai.ryoku.dev@example.org/a.webp", "https://example.org/a.webp"} {
+		b, err := Parse([]byte(strings.Replace(board, "https://ai.ryoku.dev/web/api/spots/pictures/a.webp", bad, 1)))
 		if err != nil || b.Spots[1].Picture != "" {
 			t.Errorf("picture %s: %v %v", bad, b.Spots[1].Picture, err)
 		}
@@ -75,7 +75,7 @@ func TestEndedIsOpen(t *testing.T) {
 }
 
 func TestShown(t *testing.T) {
-	all := `{"booking":false,"week":20,"month":60,"spots":[{"state":"open"},{"state":"open"},{"state":"open"}]}`
+	all := `{"booking":false,"week":10,"month":30,"spots":[{"state":"open"},{"state":"open"},{"state":"open"}]}`
 	closed, err := Parse([]byte(all))
 	if err != nil || closed.Shown(now) {
 		t.Errorf("closed and empty: shown %v, %v", closed.Shown(now), err)

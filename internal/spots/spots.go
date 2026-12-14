@@ -16,8 +16,12 @@ import (
 	"time"
 )
 
-// Page is where a spot is booked, and the only host a spot's picture comes from.
-const Page = "https://promote.ryoku.dev/"
+// Page is where a spot is booked, and host the only one a spot's picture comes
+// from.
+const (
+	Page = "https://" + host + "/spots"
+	host = "ai.ryoku.dev"
+)
 
 const (
 	maxBoard = 64 << 10
@@ -82,7 +86,7 @@ func Parse(data []byte) (Board, error) {
 			if strings.TrimSpace(s.Name) == "" {
 				return Board{}, errors.New("a booked spot has no name")
 			}
-			if !secure(s.Picture, "promote.ryoku.dev") {
+			if !secure(s.Picture, host) {
 				s.Picture = ""
 			}
 			if !secure(s.Link, "") {
@@ -137,7 +141,7 @@ func Saved() (Board, bool) {
 
 // Fetch asks the booking page and keeps a good answer. It sends nothing about
 // who is asking.
-func Fetch(ctx context.Context) (Board, error) { return fetch(ctx, Page+"spots.json") }
+func Fetch(ctx context.Context) (Board, error) { return fetch(ctx, "https://"+host+"/web/api/spots") }
 
 func fetch(ctx context.Context, from string) (Board, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)

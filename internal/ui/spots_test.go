@@ -15,7 +15,7 @@ import (
 
 func spotBoard() spots.Board {
 	link := "https://example.org/repo"
-	return spots.Board{Booking: true, Week: 20, Month: 60, Spots: []spots.Spot{
+	return spots.Board{Booking: true, Week: 10, Month: 30, Spots: []spots.Spot{
 		{State: spots.Open}, {State: spots.Reserved}, {State: spots.Booked, Name: "Example repo", Line: "Finds files.", Link: link},
 	}}
 }
@@ -112,5 +112,15 @@ func TestSpotDates(t *testing.T) {
 	}
 	if strings.Contains(spots.Page, "?") {
 		t.Error("the booking link carries something")
+	}
+}
+
+// A booking runs for four weeks, not a calendar month.
+func TestTheSpotPriceSaysHowLong(t *testing.T) {
+	a := treeFixture(t)
+	a.setSpots(spots.Board{Booking: true, Week: 10, Month: 30, Spots: []spots.Spot{{State: spots.Open}, {State: spots.Open}, {State: spots.Open}}})
+	w := newStoreWindow(a, image.Pt(1280, 1600))
+	if !strings.Contains(w.labels(), "$10 a week, $30 for 4 weeks") {
+		t.Error("the price is missing or says a month")
 	}
 }

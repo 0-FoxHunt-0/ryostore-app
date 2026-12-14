@@ -154,7 +154,7 @@ func (a *App) openSpot(gtx layout.Context, i int, s spots.Spot, board spots.Boar
 	}
 	price, note := heading(a.theme, 14, "Booking opens soon", ink), label(a.theme, 12, "", soft)
 	if board.Booking {
-		price.Text, note.Text = fmt.Sprintf("$%d a week, $%d a month", board.Week, board.Month), spotNote(s, board.Launched)
+		price.Text, note.Text = fmt.Sprintf("$%d a week, $%d for 4 weeks", board.Week, board.Month), spotNote(s, board.Launched)
 	}
 	foot := func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{layout.Flexed(1, twoLines(price, note))}
