@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -27,6 +28,12 @@ func storefrontFixture(t *testing.T) *App {
 		cardButtons: map[string]*kit.Click{}, images: map[string]paint.ImageOp{}, screenshots: map[string]map[int]paint.ImageOp{}}
 }
 
+// officialSource is the Ryoku flake, or Ryoku's own repository when the tests run
+// on a Ryoku desktop.
+func officialSource(v model.Variant) bool {
+	return v.Official && (v.Kind == model.ProviderNixProfile && v.FlakeRef == catalog.HyperionAppsFlake || v.Channel == "ryoku")
+}
+
 func TestOfficialSearchUsesHyperionProvider(t *testing.T) {
 	a := storefrontFixture(t)
 	a.query.SetText("Ryotunes")
@@ -36,7 +43,7 @@ func TestOfficialSearchUsesHyperionProvider(t *testing.T) {
 	}
 	for _, variants := range a.discoverApps[0].Variants {
 		for _, v := range variants {
-			if v.FlakeRef != catalog.HyperionAppsFlake || v.Kind != model.ProviderNixProfile {
+			if !officialSource(v) {
 				t.Fatal("search offered a legacy provider")
 			}
 		}
@@ -201,7 +208,8 @@ func TestHyperionAppsOnNativeHostWithExistingNixChoice(t *testing.T) {
 			}
 			continue
 		}
-		if len(app.Variants[a.selected]) != 1 || app.Variants[a.selected][0].FlakeRef != catalog.HyperionAppsFlake {
+		variants := app.Variants[a.selected]
+		if len(variants) == 0 || slices.ContainsFunc(variants, func(v model.Variant) bool { return !officialSource(v) }) {
 			t.Fatalf("missing Hyperion install on native host: %s", app.ID)
 		}
 	}

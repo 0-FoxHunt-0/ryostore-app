@@ -1,14 +1,42 @@
 package catalog
 
 import (
-	"github.com/Ryoku-dev/ryostore-app/internal/model"
+	"os"
 	"runtime"
+
+	"github.com/Ryoku-dev/ryostore-app/internal/model"
 )
+
+// releaseFile is written by the Ryoku desktop package, so a machine that has it
+// also has Ryoku's signed package repository.
+var releaseFile = "/etc/ryoku-release"
+
+// ryokuRepoVariant is the app's own package from Ryoku's repository. It updates
+// with the desktop and needs no Nix.
+func ryokuRepoVariant(id string, distro model.Distro) (model.Variant, bool) {
+	if id != "ryotunes" && id != "ryoport" {
+		return model.Variant{}, false
+	}
+	v := model.Variant{Package: id, Label: "Ryoku repository", Channel: "ryoku", Official: true, Recommended: true}
+	switch distro {
+	case model.DistroArch, model.DistroCachyOS:
+		v.Kind = model.ProviderPacman
+	case model.DistroFedora:
+		v.Kind = model.ProviderDNF
+	case model.DistroVoid:
+		v.Kind = model.ProviderXBPS
+	default:
+		return model.Variant{}, false
+	}
+	return v, true
+}
 
 const HyperionAppsFlake = "github:Ryoku-dev/Ryoku-on-NixOS/feature/hyperion-v2-nixos"
 
 func RyokuApplications() []model.Application {
 	ref := HyperionAppsFlake
+	_, err := os.Stat(releaseFile)
+	onRyoku := err == nil
 	entries := []struct{ id, name, summary, description string }{
 		{"ryotunes", "Ryotunes", "Your music, at home in Ryoku.", "Ryotunes 2.0 is Hyperion's native Go and Gio music player, with local and streaming libraries and the Lithic interface."},
 		{"ryomanager", "RyoManager", "See what your system is doing.", "Monitor processes and system resources."},
@@ -24,14 +52,18 @@ func RyokuApplications() []model.Application {
 			item.Ecosystem.Reason = "Install the official Hyperion package independently using Nix."
 			item.Variants = make(map[model.Distro][]model.Variant)
 			for _, distro := range model.SupportedDistros() {
-				item.Variants[distro] = []model.Variant{{Kind: model.ProviderNixProfile, Package: e.id, FlakeRef: ref, ProfileName: e.id, Label: "Hyperion v2", Channel: "hyperion", Official: true, Recommended: true}}
+				if repo, ok := ryokuRepoVariant(e.id, distro); ok && onRyoku {
+					item.Variants[distro] = append(item.Variants[distro], repo)
+					item.Ecosystem.Reason = "Install it from Ryoku's repository, and it updates with your desktop. On NixOS it comes from the official flake."
+				}
+				item.Variants[distro] = append(item.Variants[distro], model.Variant{Kind: model.ProviderNixProfile, Package: e.id, FlakeRef: ref, ProfileName: e.id, Label: "Hyperion v2", Channel: "hyperion", Official: true, Recommended: len(item.Variants[distro]) == 0})
 			}
 		}
 		switch e.id {
 		case "ryotunes":
-			item.Homepage = "https://github.com/Ryoku-dev/ryotunes/tree/hyperion"
+			item.Homepage = "https://github.com/Ryoku-dev/ryotunes"
 		case "ryoport":
-			item.Homepage = "https://github.com/Ryoku-dev/ryoport/tree/hyperion"
+			item.Homepage = "https://github.com/Ryoku-dev/ryoport"
 		case "ryomanager":
 			item.Homepage = "https://github.com/Ryoku-dev/ryomanager"
 		}

@@ -85,6 +85,7 @@ func BenchmarkHostBrowse(b *testing.B) {
 }
 
 func TestNameCollisionCannotEnableOfficialInstallation(t *testing.T) {
+	setReleaseFile(t, "/nonexistent")
 	t.Setenv("RYOSTORE_APP_EDITION", "default")
 	t.Setenv("RYOSTORE_APP_APPS_FLAKE", "")
 	c, _ := Load()
@@ -99,7 +100,41 @@ func TestNameCollisionCannotEnableOfficialInstallation(t *testing.T) {
 	}
 }
 
+// On a Ryoku desktop the music player comes from Ryoku's repository, not from a
+// Nix install most machines lack.
+func TestRyokuDesktopPrefersItsOwnRepository(t *testing.T) {
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("packages are x86_64 Linux")
+	}
+	setReleaseFile(t, t.TempDir())
+	want := map[model.Distro]model.ProviderKind{
+		model.DistroArch: model.ProviderPacman, model.DistroCachyOS: model.ProviderPacman,
+		model.DistroFedora: model.ProviderDNF, model.DistroVoid: model.ProviderXBPS,
+		model.DistroNixOS: model.ProviderNixProfile,
+	}
+	for _, app := range RyokuApplications() {
+		if app.ID != "ryoku:ryotunes" && app.ID != "ryoku:ryoport" {
+			continue
+		}
+		if err := validateApp(app); err != nil {
+			t.Fatal(err)
+		}
+		for distro, kind := range want {
+			if got := app.Variants[distro][app.RecommendedVariant(distro)].Kind; got != kind {
+				t.Errorf("%s on %s comes from %s, want %s", app.ID, distro, got, kind)
+			}
+		}
+	}
+}
+
+func setReleaseFile(t *testing.T, path string) {
+	old := releaseFile
+	releaseFile = path
+	t.Cleanup(func() { releaseFile = old })
+}
+
 func TestEveryEditionUsesOnlyHyperionPackages(t *testing.T) {
+	setReleaseFile(t, "/nonexistent")
 	for _, edition := range []string{"", "default", "hyperion"} {
 		t.Run(edition, func(t *testing.T) {
 			t.Setenv("RYOSTORE_APP_EDITION", edition)
