@@ -53,15 +53,16 @@ type discoverSection struct {
 	open      func()
 }
 
+func (a *App) cards(entries []desktopcatalog.Entry) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		return cellGrid(gtx, tileColumns(gtx), len(entries), func(gtx layout.Context, i int) layout.Dimensions { return a.desktopTile(gtx, entries[i]) })
+	}
+}
+
 func (a *App) discoverSections() []discoverSection {
 	var out []discoverSection
-	cards := func(entries []desktopcatalog.Entry) layout.Widget {
-		return func(gtx layout.Context) layout.Dimensions {
-			return cellGrid(gtx, tileColumns(gtx), len(entries), func(gtx layout.Context, i int) layout.Dimensions { return a.desktopTile(gtx, entries[i]) })
-		}
-	}
 	if featured := a.featuredDesktopEntries(); a.sourceChoices().Customisations && len(featured) > 0 {
-		out = append(out, discoverSection{"featured", "Featured subshells", cards(featured), "subshells", func() { a.navigate(desktopPrefix + "subshells") }})
+		out = append(out, discoverSection{"featured", "Featured subshells", a.cards(featured), "subshells", func() { a.navigate(desktopPrefix + "subshells") }})
 	}
 	if makers := a.creatorProfiles(); len(makers) > 0 {
 		makers = makers[:min(3, len(makers))]
@@ -69,8 +70,8 @@ func (a *App) discoverSections() []discoverSection {
 			return cellGrid(gtx, tileColumns(gtx), len(makers), func(gtx layout.Context, i int) layout.Dimensions { return a.creatorLine(gtx, makers[i]) })
 		}, "creators", func() { a.navigate(viewCreators) }})
 	}
-	if fresh := a.newFromCreators(); len(fresh) > 0 {
-		out = append(out, discoverSection{id: "new", title: "New from creators", build: cards(fresh)})
+	if fresh := a.newest(a.featuredDesktopEntries()); len(fresh) > 0 {
+		out = append(out, discoverSection{id: "new", title: "New from creators", build: a.cards(fresh)})
 	}
 	if len(a.officialShowcaseApps()) > 0 {
 		out = append(out, discoverSection{id: "ryoku", build: a.officialShowcase})
@@ -97,16 +98,14 @@ func sameEntry(e desktopcatalog.Entry) func(desktopcatalog.Entry) bool {
 	return func(other desktopcatalog.Entry) bool { return e.ID() == other.ID() }
 }
 
-// newFromCreators are the three whole items accepted last that are not featured
-// already.
-func (a *App) newFromCreators() []desktopcatalog.Entry {
+// newest are the three whole items accepted last, without those shown already.
+func (a *App) newest(shown []desktopcatalog.Entry) []desktopcatalog.Entry {
 	if !a.sourceChoices().Customisations {
 		return nil
 	}
-	featured := a.featuredDesktopEntries()
 	var out []desktopcatalog.Entry
 	for _, e := range a.desktopEntries {
-		if e.Part == "" && !acceptedAt(e.CreditID()).IsZero() && !slices.ContainsFunc(featured, sameEntry(e)) {
+		if e.Part == "" && !acceptedAt(e.CreditID()).IsZero() && !slices.ContainsFunc(shown, sameEntry(e)) {
 			out = append(out, e)
 		}
 	}
@@ -122,20 +121,21 @@ func (a *App) editorialStorefront(gtx layout.Context) layout.Dimensions {
 				if index == 0 {
 					return a.promotionalBanner(gtx)
 				}
-				s := sections[index-1]
-				if s.title == "" {
-					return s.build(gtx)
-				}
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return a.sectionHead(gtx, s, kit.Ordinal(index, len(sections)))
-					}),
-					layout.Rigid(layout.Spacer{Height: 14}.Layout),
-					layout.Rigid(s.build),
-				)
+				return a.section(gtx, sections[index-1], index, len(sections))
 			})
 		})
 	})
+}
+
+func (a *App) section(gtx layout.Context, s discoverSection, at, of int) layout.Dimensions {
+	if s.title == "" {
+		return s.build(gtx)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.sectionHead(gtx, s, kit.Ordinal(at, of)) }),
+		layout.Rigid(layout.Spacer{Height: 14}.Layout),
+		layout.Rigid(s.build),
+	)
 }
 
 func (a *App) sectionHead(gtx layout.Context, s discoverSection, mark string) layout.Dimensions {

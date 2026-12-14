@@ -1,7 +1,6 @@
 package ui
 
 import (
-	_ "embed"
 	"hash/fnv"
 	"image"
 	"image/color"
@@ -12,11 +11,6 @@ import (
 	"gioui.org/op/paint"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
-
-//go:embed assets/github-mark.png
-var githubMarkData []byte
-
-func init() { brandedMarks["github"] = decodeMark(githubMarkData) }
 
 func creatorGitHubURL(login string) string { return "https://github.com/" + login }
 

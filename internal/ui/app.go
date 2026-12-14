@@ -82,90 +82,89 @@ type App struct {
 	updateError   string
 	updateReadAt  time.Time
 
-	nixCheckAt                                     time.Time
-	nixCopy                                        kit.Plaque
-	desktopInstallButton                           kit.Plaque
-	desktopRemoveButton                            kit.Plaque
-	desktopJob                                     string
-	desktopJobVerb                                 string
-	desktopResult                                  chan desktopInstallResult
-	desktopMessage                                 string
-	desktopMessageBad                              bool
-	openFolder                                     string
-	entryCounts                                    map[string]int
-	wholeEntries                                   map[string]desktopcatalog.Entry
-	narrow, narrowRail                             bool
-	treeDismiss                                    kit.Click
-	countedEntries                                 []desktopcatalog.Entry
-	navGroupMotion                                 map[string]*anim.Tween
-	promoDeadline                                  time.Time
-	promoPaused                                    bool
-	promoPause                                     kit.Click
-	setupYes, setupNo                              kit.Plaque
-	setupDownload                                  bool
-	bootstrapBusy                                  bool
-	bootstrapResult                                chan error
-	promoGroup                                     string
-	promoIndex, promoFrom                          int
-	promoStart                                     time.Time
-	promoPrev, promoNext                           kit.Click
-	promoOpen                                      kit.Plaque
-	promoDots                                      map[int]*kit.Click
-	promoDotMorph                                  map[int]*anim.Tween
-	desktopReceipts                                []desktopcatalog.Receipt
-	receiptProblems                                []string
-	receiptRefresh                                 kit.Plaque
-	installedDesktopFilter                         string
-	installedDesktopReverse                        bool
-	installedTabSelection                          tabSelection
-	installedTabMotion                             time.Time
-	sheetFolio                                     kit.Folio
-	collapseAllBtn                                 kit.Click
-	compactSearchBtn                               kit.Click
-	navHoverLean                                   map[string]*anim.Tween
-	navSelection                                   railSelection
-	desktopEntries                                 []desktopcatalog.Entry
-	desktopRefresh                                 chan []desktopcatalog.Entry
-	desktopSynced                                  bool
-	desktopSelected                                string
-	creatorSelected                                string
-	creatorFilter                                  string
-	creatorShown                                   int
-	creatorName                                    string
-	creatorList                                    layout.List
-	desktopList                                    layout.List
-	desktopDetailList                              layout.List
-	detailMotionStart                              time.Time
-	cardHoverMotion                                map[string]*anim.Tween
-	cardPlanes                                     map[string]*kit.PressPlane
-	desktopPlaques                                 map[string]*kit.Plaque
-	chipRows                                       map[string]*chipRow
-	methodMotion                                   map[string]*anim.Tween
-	sidebarWidthMotion                             anim.Tween
-	searchList                                     layout.List
-	searchOpen                                     [3]bool
-	found                                          searchResult
-	foundFor                                       string
-	sourcePopoverMotion                            time.Time
-	appDetailMotionStart                           time.Time
-	appRailList                                    layout.List
-	galleryFrom                                    int
-	galleryDir                                     int
-	galleryMotionStart                             time.Time
-	galleryThumbButtons                            map[string]*kit.Click
-	sheetRuler                                     kit.TickRuler
-	pageMaker                                      string
-	pageOrder                                      itemOrder
-	makerPicker, orderPicker, categoryPicker       kit.Picker
-	installedKind                                  kit.Segmented
-	arranged                                       []desktopcatalog.Entry
-	arrangedMakers                                 []string
-	arrangedKey                                    string
-	browseCatMotion                                time.Time
-	desktopButtons                                 map[string]*kit.Click
-	desktopBack                                    kit.Plaque
-	setupCustom, setupApps, setupNix, setupFlatpak widget.Bool
-	softwareStarted                                map[model.ProviderKind]bool
+	nixCheckAt                                              time.Time
+	nixCopy                                                 kit.Plaque
+	desktopInstallButton                                    kit.Plaque
+	desktopRemoveButton                                     kit.Plaque
+	desktopJob                                              string
+	desktopJobVerb                                          string
+	desktopResult                                           chan desktopInstallResult
+	desktopMessage                                          string
+	desktopMessageBad                                       bool
+	openFolder                                              string
+	entryCounts                                             map[string]int
+	wholeEntries                                            map[string]desktopcatalog.Entry
+	narrow, narrowRail                                      bool
+	treeDismiss                                             kit.Click
+	countedEntries                                          []desktopcatalog.Entry
+	navGroupMotion                                          map[string]*anim.Tween
+	promoDeadline                                           time.Time
+	promoPaused                                             bool
+	promoPause                                              kit.Click
+	setupYes, setupNo                                       kit.Plaque
+	setupDownload                                           bool
+	bootstrapBusy                                           bool
+	bootstrapResult                                         chan error
+	promoGroup                                              string
+	promoIndex, promoFrom                                   int
+	promoStart                                              time.Time
+	promoPrev, promoNext                                    kit.Click
+	promoOpen                                               kit.Plaque
+	promoDots                                               map[int]*kit.Click
+	promoDotMorph                                           map[int]*anim.Tween
+	desktopReceipts                                         []desktopcatalog.Receipt
+	receiptProblems                                         []string
+	receiptRefresh                                          kit.Plaque
+	installedDesktopFilter                                  string
+	installedDesktopReverse                                 bool
+	installedTabSelection                                   tabSelection
+	installedTabMotion                                      time.Time
+	sheetFolio                                              kit.Folio
+	collapseAllBtn                                          kit.Click
+	compactSearchBtn                                        kit.Click
+	navHoverLean                                            map[string]*anim.Tween
+	navSelection                                            railSelection
+	desktopEntries                                          []desktopcatalog.Entry
+	desktopRefresh                                          chan []desktopcatalog.Entry
+	desktopSynced                                           bool
+	desktopSelected                                         string
+	creatorSelected                                         string
+	creatorFilter                                           string
+	creatorShown                                            int
+	creatorName                                             string
+	creatorList                                             layout.List
+	desktopList                                             layout.List
+	desktopDetailList                                       layout.List
+	detailMotionStart                                       time.Time
+	cardHoverMotion                                         map[string]*anim.Tween
+	cardPlanes                                              map[string]*kit.PressPlane
+	desktopPlaques                                          map[string]*kit.Plaque
+	chipRows                                                map[string]*chipRow
+	methodMotion                                            map[string]*anim.Tween
+	sidebarWidthMotion                                      anim.Tween
+	searchList                                              layout.List
+	searchOpen                                              [3]bool
+	found                                                   searchResult
+	foundFor                                                string
+	sourcePopoverMotion                                     time.Time
+	appDetailMotionStart                                    time.Time
+	appRailList                                             layout.List
+	galleryFrom                                             int
+	galleryDir                                              int
+	galleryMotionStart                                      time.Time
+	galleryThumbButtons                                     map[string]*kit.Click
+	sheetRuler                                              kit.TickRuler
+	pageMaker                                               string
+	pageOrder                                               itemOrder
+	makerPicker, orderPicker, categoryPicker, creatorPicker kit.Picker
+	installedKind                                           kit.Segmented
+	arranged                                                []desktopcatalog.Entry
+	arrangedMakers                                          []string
+	arrangedKey                                             string
+	desktopButtons                                          map[string]*kit.Click
+	desktopBack                                             kit.Plaque
+	setupCustom, setupApps, setupNix, setupFlatpak          widget.Bool
+	softwareStarted                                         map[model.ProviderKind]bool
 
 	skipWelcome        kit.Click
 	welcomeContinue    kit.Click

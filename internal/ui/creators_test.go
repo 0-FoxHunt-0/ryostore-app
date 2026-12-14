@@ -2,6 +2,8 @@ package ui
 
 import (
 	"image"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,5 +147,58 @@ func TestEveryCreditedCreatorHasBundledAvatar(t *testing.T) {
 				t.Fatalf("incorrect avatar layout: %v", d.Size)
 			}
 		}
+	}
+}
+
+func TestTheHighlightedCreatorChangesByWeek(t *testing.T) {
+	profile := func(name string, items int) creatorProfile {
+		return creatorProfile{name: name, desktop: make([]desktopcatalog.Entry, items), components: make([]desktopcatalog.Entry, 9)}
+	}
+	profiles := []creatorProfile{profile("Dee", 5), profile("bo", 3), profile("ann", 4), profile("cy", 2)}
+	monday := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	var order []string
+	for week := range 6 {
+		start := monday.AddDate(0, 0, 7*week)
+		first, ok := featuredCreator(profiles, start)
+		last, _ := featuredCreator(profiles, start.AddDate(0, 0, 7).Add(-time.Second))
+		away, _ := featuredCreator(profiles, start.In(time.FixedZone("far", 14*3600)))
+		if !ok || first.name != last.name || first.name != away.name {
+			t.Fatalf("week %d goes from %q to %q, elsewhere %q", week, first.name, last.name, away.name)
+		}
+		order = append(order, first.name)
+	}
+	for i, name := range order {
+		if name == "cy" {
+			t.Error("a creator with two items was highlighted")
+		}
+		if i >= 3 && name != order[i-3] || i > 0 && name == order[i-1] {
+			t.Errorf("the turns are uneven: %v", order)
+		}
+	}
+	if _, ok := featuredCreator([]creatorProfile{profile("cy", 2)}, monday); ok {
+		t.Error("nobody has three items, yet one is highlighted")
+	}
+}
+
+func TestTheCreatorsPageInOrder(t *testing.T) {
+	a := treeFixture(t)
+	a.navigate(viewCreators)
+	var ids []string
+	for _, s := range a.creatorSections(time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)) {
+		ids = append(ids, s.id)
+	}
+	if want := []string{"highlight", "everyone", "new", "make"}; !slices.Equal(ids, want) {
+		t.Fatalf("%v, want %v", ids, want)
+	}
+	w := newStoreWindow(a, image.Pt(1280, 2000))
+	said := w.labels()
+	for _, words := range []string{"This week's creator", "Everyone", "New from creators", "Make something for Ryoku"} {
+		if !strings.Contains(said, words) {
+			t.Errorf("the page does not say %q", words)
+		}
+	}
+	w.click(t, "View submissions by lhenr1que")
+	if a.creatorSelected != "lhenr1que" {
+		t.Fatalf("opened %q", a.creatorSelected)
 	}
 }

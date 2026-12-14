@@ -35,8 +35,8 @@ func TestListsClickableAndScrollFast(t *testing.T) {
 	r.Queue(pointer.Event{Kind: pointer.Release, Position: pt, Source: pointer.Mouse})
 	frame()
 	frame()
-	if a.creatorSelected == "" {
-		t.Fatal("click did not open creator")
+	if a.desktopSelected == "" {
+		t.Fatal("a click on the highlighted creator's card did not open it")
 	}
 	a.navigate(viewCreators)
 	frame()

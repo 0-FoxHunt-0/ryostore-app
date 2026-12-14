@@ -34,7 +34,7 @@ func TestDiscoverOrder(t *testing.T) {
 
 func TestNewFromCreators(t *testing.T) {
 	a := treeFixture(t)
-	got := a.newFromCreators()
+	got := a.newest(a.featuredDesktopEntries())
 	if len(got) != 3 {
 		t.Fatalf("%d new items", len(got))
 	}
