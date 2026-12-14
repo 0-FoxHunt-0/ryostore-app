@@ -389,3 +389,25 @@ func TestMissingGenerationCanBeRestaged(t *testing.T) {
 		t.Fatal("missing generation permanently rejected")
 	}
 }
+
+// A store built from the unstable branch takes its newest prerelease, and a
+// store built from main never sees one.
+func TestNewestFollowsTheBranch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/releases":
+			fmt.Fprintf(w, `[{"tag_name":"ryostore-%s","draft":true,"prerelease":true},{"tag_name":"ryostore-%s"},{"tag_name":"ryostore-%s","prerelease":true}]`, nextRev, oldRev, newRev)
+		case "/releases/latest":
+			fmt.Fprintf(w, `{"tag_name":"ryostore-%s"}`, oldRev)
+		}
+	}))
+	defer server.Close()
+	original := apiBase
+	apiBase = server.URL
+	defer func() { apiBase = original }()
+	for branch, want := range map[string]string{"": oldRev, "main": oldRev, "somewhere": oldRev, UnstableBranch: newRev} {
+		if _, rev, err := newest(context.Background(), (Config{Branch: branch}).branch()); err != nil || rev != want {
+			t.Errorf("branch %q offers %s (%v), want %s", branch, rev, err, want)
+		}
+	}
+}
