@@ -31,7 +31,7 @@ func TestPicturesAreShrunkForCardsAndNeverEnlarged(t *testing.T) {
 	for _, tc := range []struct {
 		w, h, width int
 		want        image.Point
-	}{{2560, 1440, smallWidth, image.Pt(768, 432)}, {2560, 1440, 0, image.Pt(2560, 1440)}, {220, 80, smallWidth, image.Pt(220, 80)}, {2560, 1, smallWidth, image.Pt(768, 1)}} {
+	}{{2560, 1440, smallWidth, image.Pt(1024, 576)}, {2560, 1440, 0, image.Pt(2560, 1440)}, {220, 80, smallWidth, image.Pt(220, 80)}, {2560, 1, smallWidth, image.Pt(1024, 1)}} {
 		art, ok := decodePicture(encoded(t, tc.w, tc.h), tc.width)
 		if !ok || art.Size() != tc.want {
 			t.Errorf("%dx%d at %d became %v", tc.w, tc.h, tc.width, art.Size())
@@ -53,9 +53,53 @@ func TestOnlySoManySmallPicturesAreKept(t *testing.T) {
 	if len(a.screenshots) != smallKept+1 || a.screenshots["0"+smallPicture] != nil || a.screenshots["whole"] == nil {
 		t.Errorf("%d galleries are kept", len(a.screenshots))
 	}
+}
+
+// A page's whole screenshots go with it. Those of the banner on Discover stay,
+// or it would come back empty for a moment.
+func TestLeavingAPageDropsItsPictures(t *testing.T) {
+	a := treeFixture(t)
+	banner, small := desktopArtworkID(wholeEntry(t, a, "arcane")), "x"+smallPicture
+	a.screenshots = map[string]map[int]paint.ImageOp{}
+	for _, id := range []string{"org.example.App", "desktop:x:abc", banner, small, "ryoku:ryotunes"} {
+		a.screenshots[id] = map[int]paint.ImageOp{0: {}, 1: {}}
+	}
 	a.dropGalleries()
-	if len(a.screenshots["whole"]) != 1 || len(a.screenshots["84"+smallPicture]) != 1 {
-		t.Error("leaving a page dropped the wrong pictures")
+	if len(a.screenshots) != 3 || len(a.screenshots[banner]) != 1 || len(a.screenshots[small]) != 2 || len(a.screenshots["ryoku:ryotunes"]) != 2 {
+		t.Errorf("kept %v", a.screenshots)
+	}
+}
+
+// A window drawn at twice the size still fills its widest cards: 1600 wide in
+// three columns.
+func TestACardsPictureFillsIt(t *testing.T) {
+	size := image.Pt(1066, 600)
+	win, err := headless.NewWindow(size.X, size.Y)
+	if err != nil {
+		t.Skip(err)
+	}
+	defer win.Release()
+	src := image.NewRGBA(image.Rect(0, 0, 2560, 1440))
+	for i := range src.Pix {
+		src.Pix[i] = 255
+	}
+	var data bytes.Buffer
+	if err := png.Encode(&data, src); err != nil {
+		t.Fatal(err)
+	}
+	art, _ := decodePicture(data.Bytes(), smallWidth)
+	var ops op.Ops
+	gtx := layout.Context{Ops: &ops, Metric: unit.Metric{PxPerDp: 2, PxPerSp: 2}, Constraints: layout.Exact(size)}
+	fitPicture(gtx, size, art)
+	if err := win.Frame(&ops); err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rectangle{Max: size})
+	if err := win.Screenshot(img); err != nil {
+		t.Fatal(err)
+	}
+	if r, _, _, _ := img.At(4, 4).RGBA(); r < 0xf000 {
+		t.Error("the picture floats in its card")
 	}
 }
 

@@ -11,6 +11,9 @@ import (
 
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
+	"github.com/Ryoku-dev/ryostore-app/internal/provider"
+	"github.com/Ryoku-dev/ryostore-app/internal/service"
+	"github.com/Ryoku-dev/ryostore-app/internal/state"
 )
 
 // heldJob runs until its end is sent.
@@ -190,5 +193,82 @@ func TestUpdateAll(t *testing.T) {
 	}
 	for _, j := range a.jobs {
 		a.settle(t, j)
+	}
+}
+
+func updateOf(a *App, id string) service.Update {
+	item, _ := a.catalog.App(id)
+	return service.Update{Installed: service.Installed{App: item}}
+}
+
+// The list of what is installed is read again after a change, also when it was
+// being read while the change ended, and a plain reading keeps the updates found
+// before.
+func TestAChangeIsAlwaysSeen(t *testing.T) {
+	a := treeFixture(t)
+	a.scanCh, a.checking = make(chan scanResult, 2), map[string]bool{}
+	a.updates = []service.Update{updateOf(a, "blender"), updateOf(a, "gimp")}
+	a.scanBusy = true
+	item, _ := a.catalog.App("blender")
+	j := &job{key: item.ID, name: item.Name, verb: "update", app: &item, plan: &provider.Plan{AppID: item.ID, Operation: provider.Update}, state: jobRunning}
+	a.jobs = []*job{j}
+	a.finishJob(jobResult{job: j}, time.Now())
+	if len(a.updates) != 1 || a.updates[0].App.ID != "gimp" {
+		t.Fatalf("%d updates after updating one", len(a.updates))
+	}
+	a.scanCh <- scanResult{}
+	a.consumeAsync()
+	if !a.scanBusy {
+		t.Error("what changed meanwhile is not read")
+	}
+	if len(a.updates) != 1 {
+		t.Error("a reading without a check forgot the updates")
+	}
+	a.scanCh <- <-a.scanCh
+	a.consumeAsync()
+	if a.scanBusy {
+		t.Error("it is read over and over")
+	}
+}
+
+// Two changes that need the system's own package manager wait for each other,
+// whatever they install, and the second looks again at what is left to do.
+func TestChangesToTheSystemWaitForEachOther(t *testing.T) {
+	plan := provider.Plan{Variant: model.Variant{Kind: model.ProviderFlatpak}, Steps: []provider.Step{{Title: "Install Flatpak", Elevated: true}, {Title: "Install the app"}}}
+	if lane := laneOf(plan); lane != laneSystem || laneWidth(lane) != 1 {
+		t.Errorf("runs in %s, %d at once", lane, laneWidth(lane))
+	}
+	plan.Steps = plan.Steps[1:]
+	if lane := laneOf(plan); laneWidth(lane) != 3 {
+		t.Errorf("without the system: %s", lane)
+	}
+}
+
+func TestClosingTheWindowFinishesWhatWasAsked(t *testing.T) {
+	a := treeFixture(t)
+	first, end := heldJob("first", laneDesktop)
+	second, end2 := heldJob("second", laneDesktop)
+	a.addJob(first)
+	a.addJob(second)
+	end <- nil
+	end2 <- errors.New("no")
+	a.finishChanges()
+	if first.state != jobDone || second.state != jobFailed {
+		t.Fatalf("%v", states(a))
+	}
+}
+
+func TestTryingAgainRespectsTheSources(t *testing.T) {
+	a := treeFixture(t)
+	a.state.Data.Sources = &state.SourceChoices{Customisations: true}
+	item, _ := a.catalog.App("blender")
+	plan := provider.Plan{AppID: item.ID, Operation: provider.Install, Variant: model.Variant{Kind: model.ProviderFlatpak}}
+	a.jobs = []*job{{key: item.ID, name: item.Name, verb: "install", app: &item, plan: &plan, state: jobFailed, err: errors.New("no")}}
+	a.navigate(viewDownloads)
+	w := newStoreWindow(a, image.Pt(1280, 820))
+	w.now, w.step = time.Now(), 10*time.Millisecond
+	w.click(t, "Try again")
+	if a.jobs[0].state != jobFailed || !strings.Contains(w.labels(), "turned off in Settings") {
+		t.Errorf("%v", states(a))
 	}
 }

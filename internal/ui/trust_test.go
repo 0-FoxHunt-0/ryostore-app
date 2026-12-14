@@ -7,6 +7,7 @@ import (
 
 	"gioui.org/io/key"
 
+	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/Ryoku-dev/ryostore-app/internal/provider"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
@@ -111,5 +112,34 @@ func TestOnlyRyokusOwnPackagesAreCalledSo(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The catalogue from the internet says who made what in its own words. Only the
+// one that came with the program is believed.
+func TestNobodyCanCallThemselvesTheTeam(t *testing.T) {
+	a := treeFixture(t)
+	mallory := wholeEntry(t, a, "caelestia")
+	mallory.Release.ID = "new-thing"
+	for _, author := range []string{"Mallory, Ryoku Team", "neur0map"} {
+		mallory.Release.Author = author
+		if a.teamItem(mallory) {
+			t.Errorf("%q is taken for the team", author)
+		}
+	}
+	iris := wholeEntry(t, a, "iris")
+	iris.Release.StoreBase = "https://example.org"
+	if !a.teamItem(iris) {
+		t.Error("a newer Iris lost its badge")
+	}
+}
+
+func TestAPartDoesNotAgreeToTheWhole(t *testing.T) {
+	a := treeFixture(t)
+	e := wholeEntry(t, a, "caelestia")
+	a.desktopReceipts = []desktopcatalog.Receipt{{Category: "subshells", ID: "caelestia", Version: e.Release.Version, Parts: []string{"bar"}}}
+	a.getDesktop(e)
+	if !a.asking.Dialog.Open || len(a.jobs) != 0 {
+		t.Errorf("asked %v, %d jobs", a.asking.Dialog.Open, len(a.jobs))
 	}
 }

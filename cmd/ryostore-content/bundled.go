@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // Standalone installs must verify existing files and never substitute an old
@@ -141,6 +143,8 @@ func runBundledContent(args []string) error {
 }
 
 func installRequestedProduct(ctx context.Context, cache *Cache, category string, entries []ProductEntry, request []string) error {
+	// the store can close or crash while this writes its progress to it
+	signal.Ignore(syscall.SIGPIPE)
 	ctx = withProgress(ctx, newProgressReporter(os.Stderr))
 	id, version, hash := request[0], request[1], request[2]
 	entry, err := findProductEntry(entries, id)

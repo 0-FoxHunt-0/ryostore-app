@@ -95,7 +95,7 @@ func (a *App) updateAllButton(gtx layout.Context, apps []service.Installed, item
 			for i, entry := range from {
 				names[i] = entry.App.Name
 			}
-			a.ask(question{title: "Update everything?", body: "This also updates " + strings.Join(names, ", ") + ". An app that is open may need to be opened again.", action: "Update all", yes: all})
+			a.ask(question{title: "Update everything?", body: choose(len(items) > 0, "This also updates ", "This updates ") + strings.Join(names, ", ") + ". An app that is open may need to be opened again.", action: "Update all", yes: all})
 		}
 		gtx.Execute(op.InvalidateCmd{})
 	}

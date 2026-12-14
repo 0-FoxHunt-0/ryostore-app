@@ -19,6 +19,7 @@ import (
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/Ryoku-dev/ryostore-app/internal/provider"
+	"github.com/Ryoku-dev/ryostore-app/internal/service"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
@@ -60,16 +61,31 @@ type jobResult struct {
 
 func (j *job) active() bool { return j.state == jobWaiting || j.state == jobRunning }
 
-const laneDesktop = "desktop"
+const (
+	laneDesktop = "desktop"
+	// laneSystem is for what runs as administrator
+	laneSystem = "system"
+)
 
-// laneOf is the lane of a package source, and laneWidth how many changes it
+// laneOf is the lane of an app's change, and laneWidth how many changes a lane
 // takes at once: only Flatpak locks its store by itself.
-func laneOf(kind model.ProviderKind) string {
-	switch kind {
+func laneOf(plan provider.Plan) string {
+	if slices.ContainsFunc(plan.Steps, func(s provider.Step) bool { return s.Elevated }) {
+		return laneSystem
+	}
+	switch plan.Variant.Kind {
 	case model.ProviderNixProfile, model.ProviderNixFlake:
 		return "nix"
 	}
-	return string(kind)
+	return string(plan.Variant.Kind)
+}
+
+// finishChanges sees the changes through that were asked for before the window
+// was closed.
+func (a *App) finishChanges() {
+	for a.activeJobs() > 0 {
+		a.finishJob(<-a.jobCh, time.Now())
+	}
 }
 
 func laneWidth(lane string) int { return choose(lane == string(model.ProviderFlatpak), 3, 1) }
@@ -173,6 +189,10 @@ func (a *App) finishJob(r jobResult, now time.Time) {
 			Package: j.plan.Variant.Package, Operation: j.plan.Operation, Distro: j.plan.Distro,
 			At: now, Success: r.err == nil, Error: errorText(r.err),
 		})
+		if r.err == nil {
+			a.updates = slices.DeleteFunc(a.updates, func(u service.Update) bool { return u.App.ID == j.app.ID })
+			a.updateApps = uniqueApplicationsFromUpdates(a.updates)
+		}
 		a.inspect(*j.app)
 		a.startScan(a.view == viewUpdates)
 	}
@@ -366,7 +386,11 @@ func (a *App) jobRow(gtx layout.Context, j *job) layout.Dimensions {
 		action, do = "Cancel", func() { a.jobs = slices.DeleteFunc(a.jobs, func(other *job) bool { return other == j }) }
 	case j.state == jobFailed:
 		action, do = "Try again", func() {
-			again := &job{key: j.key, name: j.name, verb: j.verb, lane: j.lane, entry: j.entry, app: j.app, plan: j.plan, run: j.run}
+			if j.plan != nil {
+				a.execute(*j.app, *j.plan)
+				return
+			}
+			again := &job{key: j.key, name: j.name, verb: j.verb, lane: j.lane, entry: j.entry, run: j.run}
 			a.addJob(again)
 		}
 	case j.state == jobDone && j.verb == "install" && j.entry != nil && desktopcatalog.CanApply(*j.entry):
@@ -460,10 +484,17 @@ func (a *App) execute(item model.Application, plan provider.Plan) {
 		a.notice(time.Now(), "This source is turned off in Settings.", "", nil)
 		return
 	}
-	a.addJob(&job{key: item.ID, name: item.Name, verb: string(plan.Operation), lane: laneOf(plan.Variant.Kind), app: &item, plan: &plan, run: func(ctx context.Context) (string, error) {
+	a.addJob(&job{key: item.ID, name: item.Name, verb: string(plan.Operation), lane: laneOf(plan), app: &item, plan: &plan, run: func(ctx context.Context) (string, error) {
 		if previewBuild() {
 			return "", errors.New("software changes are disabled in the preview build")
 		}
-		return a.service.Execute(ctx, plan)
+		todo := plan
+		if backend, ok := a.service.Backend(plan.Variant.Kind); ok && laneOf(plan) == laneSystem {
+			// the change before this one may have set up what this one needs
+			if again, err := backend.Plan(item, plan.Distro, plan.Variant, plan.Operation); err == nil {
+				todo = again
+			}
+		}
+		return a.service.Execute(ctx, todo)
 	}})
 }

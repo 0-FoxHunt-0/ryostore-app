@@ -19,9 +19,9 @@ import (
 // of a card. Whole screenshots are ten times as large, and a list shows many.
 const (
 	smallPicture = "#small"
-	smallWidth   = 768
-	// smallKept is how many stay in memory, about 100 MB of them
-	smallKept = 80
+	smallWidth   = 1024
+	// smallKept is how many stay in memory, about 140 MB of them
+	smallKept = 60
 )
 
 func pictureWidth(id string) int {
@@ -62,19 +62,28 @@ func (a *App) keepSmall(id string) {
 	}
 }
 
-// dropGalleries lets go of every whole screenshot past the first of its
-// gallery: they belong to a page that was left.
+// dropGalleries lets go of the whole screenshots of a page that was left. Of
+// the banner's only the first stays, which is the one it shows.
 func (a *App) dropGalleries() {
+	banner := map[string]bool{}
+	for _, p := range a.promotions() {
+		if p.desktop != nil {
+			banner[desktopArtworkID(*p.desktop)] = true
+		}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for id, shots := range a.screenshots {
-		if pictureWidth(id) > 0 || strings.HasPrefix(id, "ryoku:") || strings.HasPrefix(id, "community:") {
-			continue
-		}
-		for i := range shots {
-			if i > 0 {
-				delete(shots, i)
+		switch {
+		case pictureWidth(id) > 0, strings.HasPrefix(id, "ryoku:"), strings.HasPrefix(id, "community:"), strings.HasPrefix(id, "spot:"):
+		case banner[id]:
+			for i := range shots {
+				if i > 0 {
+					delete(shots, i)
+				}
 			}
+		default:
+			delete(a.screenshots, id)
 		}
 	}
 }

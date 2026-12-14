@@ -55,6 +55,7 @@ const (
 type scanResult struct {
 	installed []service.Installed
 	updates   []service.Update
+	checked   bool // whether it looked for updates
 }
 
 type metadataResult struct {
@@ -239,6 +240,7 @@ type App struct {
 	updateApps           []model.Application
 	scanBusy             bool
 	scanUpdatesRequested bool
+	scanAgain            bool
 	status               string
 	statusBad            bool
 	catalogLoading       bool
@@ -387,6 +389,7 @@ func Run() error {
 
 	go func() {
 		err := a.loop()
+		a.finishChanges()
 		updater.Stop()
 		if err != nil {
 			log.Printf("Ryostore: %v", err)
@@ -499,13 +502,16 @@ scans:
 		case result := <-a.scanCh:
 			a.installed = result.installed
 			a.installedApps = uniqueApplicationsFromInstalled(result.installed)
-			a.updates = result.updates
-			a.updateApps = uniqueApplicationsFromUpdates(result.updates)
+			if result.checked {
+				a.updates = result.updates
+				a.updateApps = uniqueApplicationsFromUpdates(result.updates)
+			}
 			a.refreshVisibleInstalledIDs()
 			a.scanBusy = false
-			if a.scanUpdatesRequested {
-				a.scanUpdatesRequested = false
-				a.startScan(true)
+			if a.scanAgain {
+				check := a.scanUpdatesRequested || result.checked
+				a.scanAgain, a.scanUpdatesRequested = false, false
+				a.startScan(check)
 			}
 		default:
 			goto catalogue
@@ -1021,6 +1027,7 @@ func (a *App) startScan(checkUpdates bool) {
 		return
 	}
 	if a.scanBusy {
+		a.scanAgain = true
 		a.scanUpdatesRequested = a.scanUpdatesRequested || checkUpdates
 		return
 	}
@@ -1033,7 +1040,7 @@ func (a *App) startScan(checkUpdates bool) {
 		if checkUpdates && ctx.Err() == nil {
 			updates = a.service.ScanUpdates(ctx, a.host.Distro, installed)
 		}
-		a.scanCh <- scanResult{installed: installed, updates: updates}
+		a.scanCh <- scanResult{installed: installed, updates: updates, checked: checkUpdates}
 		if a.win != nil {
 			a.win.Invalidate()
 		}

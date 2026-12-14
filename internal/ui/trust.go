@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"strings"
+	"sync"
 	"time"
 
 	"gioui.org/io/semantic"
@@ -49,13 +50,25 @@ func (a *App) onTeam(login string) bool {
 	return a.team.Has(login)
 }
 
+// bundledAuthors are the authors in the catalogue this program came with. The
+// one from the internet can write anything there.
+var bundledAuthors = sync.OnceValue(func() map[string]string {
+	authors := map[string]string{}
+	entries, _ := desktopcatalog.Load()
+	for _, e := range entries {
+		authors[e.CreditID()] = e.Release.Author
+	}
+	return authors
+})
+
 // teamItem says whether someone on the Ryoku team sent an item in. One from
-// before there were submissions goes by its author in the reviewed catalogue.
+// before there were submissions goes by its author in the bundled catalogue.
 func (a *App) teamItem(e desktopcatalog.Entry) bool {
 	if login := makerLogin(e); login != "" {
 		return a.onTeam(login)
 	}
-	return strings.Contains(e.Release.Author, "Ryoku Team") || a.onTeam(e.Release.Author)
+	author := bundledAuthors()[e.CreditID()]
+	return strings.Contains(author, "Ryoku Team") || a.onTeam(author)
 }
 
 func (a *App) teamApp(item model.Application) bool {
@@ -112,7 +125,7 @@ func (a *App) questionLayer(gtx layout.Context) {
 // outside the team is only installed after a warning; an update of one was
 // already agreed to.
 func (a *App) getDesktop(e desktopcatalog.Entry) {
-	if a.teamItem(e) || a.desktopEntryInstalled(e) {
+	if a.teamItem(e) || a.cardAction(e) != cardGet {
 		a.installDesktop(e)
 		return
 	}
