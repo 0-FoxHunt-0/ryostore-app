@@ -195,6 +195,7 @@ func (a *App) openCreator(name string) {
 	a.creatorSelected = creatorKey(name)
 	a.creatorName = name
 	a.creatorFilter, a.creatorShown = "", creatorPageSize
+	a.followPage()
 	if a.win != nil {
 		a.win.Invalidate()
 	}

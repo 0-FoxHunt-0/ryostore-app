@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"slices"
 	"strings"
 
 	"gioui.org/layout"
@@ -12,18 +13,13 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
-	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 )
 
+// sheetPageMeta is where a page stands in the tree. A page outside it has no
+// number.
 type sheetPageMeta struct {
-	number        string
-	where         string
-	gloss         string
-	categoryGloss string
-	code          string
-	ordinalAt     int
-	ordinalOf     int
+	number, where, gloss string
 }
 
 func desktopCategoryGloss(id string) string {
@@ -75,171 +71,38 @@ func desktopCategoryGloss(id string) string {
 	}
 }
 
-func navGloss(id string) string {
-	switch id {
-	case viewDiscover:
-		return "発見"
-	case "group:custom":
-		return "装飾"
-	case "group:software":
-		return "導入"
-	case "group:library":
-		return "蔵書"
-	case viewInstalled:
-		return "済"
-	case viewUpdates:
-		return "更新"
-	case "desktop:installed":
-		return "構成"
-	case viewPreferences:
-		return "設定"
-	default:
-		return ""
-	}
-}
-
 func (a *App) currentSheetMeta() sheetPageMeta {
-	meta := sheetPageMeta{
-		number:        "00",
-		where:         "Discover",
-		gloss:         "発見",
-		categoryGloss: "発見",
-		code:          "DISCOVER",
-	}
-
+	var meta sheetPageMeta
+	folder, row, ok := a.openRow()
 	switch {
-	case a.desktopSelected != "":
-		name := a.desktopSelected
-		cat := ""
-		code := a.desktopSelected
+	case a.view == viewPreferences:
+		meta = sheetPageMeta{number: "07", where: "Settings", gloss: "設定"}
+	case !ok:
+		meta.where = "Browse all"
+	case len(folder.rows) == 0:
+		meta = sheetPageMeta{number: folder.numeral, where: folder.title, gloss: folder.gloss}
+	default:
+		at := slices.IndexFunc(folder.rows, func(r treeRowSpec) bool { return r.id == row.id })
+		meta = sheetPageMeta{number: fmt.Sprintf("%s.%d", folder.numeral, at+1), where: folder.title + " / " + row.title, gloss: folder.gloss}
+		if isDesktopView(a.view) && a.view != desktopPrefix+"installed" {
+			meta.gloss = desktopCategoryGloss(strings.TrimPrefix(a.view, desktopPrefix))
+		}
+	}
+	if a.desktopSelected != "" {
 		for _, e := range a.desktopEntries {
 			if e.ID() == a.desktopSelected {
-				name = e.Name
-				cat = e.Category
-				code = e.Release.ID
+				meta.where += " / " + e.Name
 				break
 			}
 		}
-		meta.number = "01"
-		meta.where = "Customisation  /  " + name
-		meta.gloss = desktopCategoryGloss(cat)
-		meta.categoryGloss = "装飾"
-		meta.code = code
-	case a.view == "desktop:installed":
-		meta.number = "03.3"
-		meta.where = "Library  /  Installed desktop"
-		meta.gloss = "構成"
-		meta.categoryGloss = "蔵書"
-		meta.code = "INSTALLED"
-	case isDesktopView(a.view):
-		cat := strings.TrimPrefix(a.view, desktopPrefix)
-		if cat == "all" {
-			meta.number = "01.1"
-			meta.where = "Customisation  /  Browse all"
-			meta.gloss = "一覧"
-			meta.categoryGloss = "装飾"
-			meta.code = "CUSTOMISE"
-		} else {
-			idx := 0
-			for i, c := range desktopcatalog.Categories {
-				if c.ID == cat {
-					idx = i + 2
-					break
-				}
-			}
-			meta.number = fmt.Sprintf("01.%d", max(1, idx))
-			meta.where = "Customisation  /  " + desktopViewLabel(a.view)
-			meta.gloss = desktopCategoryGloss(cat)
-			meta.categoryGloss = "装飾"
-			meta.code = cat
+	} else if a.selectedID != "" && a.catalog != nil {
+		if item, ok := a.catalog.App(a.selectedID); ok {
+			meta.where += " / " + item.Name
 		}
-	case a.selectedID != "":
-		name := a.selectedID
-		if a.catalog != nil {
-			if item, ok := a.catalog.App(a.selectedID); ok {
-				name = item.Name
-			}
-		}
-		meta.number = "02"
-		meta.where = "Software  /  " + name
-		meta.gloss = "詳細"
-		meta.categoryGloss = "導入"
-		meta.code = a.selectedID
-	case a.view == viewCreators:
-		meta.number = "01"
-		meta.where = "Creators"
-		if a.creatorName != "" {
-			meta.where += "  /  " + a.creatorName
-		}
-		meta.code = "CREATORS"
-	case a.view == viewBrowse:
-		meta.categoryGloss = "導入"
-		switch a.source {
-		case "nix-flake":
-			meta.number = "02.2"
-			meta.where = "Software  /  Ryoku apps"
-			meta.gloss = "特製"
-			meta.code = "RYOKUAPPS"
-		case "nix-profile":
-			meta.number = "02.3"
-			meta.where = "Software  /  Nixpkgs"
-			meta.gloss = "雪片"
-			meta.code = "NIXPKGS"
-		case "flatpak":
-			meta.number = "02.4"
-			meta.where = "Software  /  Flatpak"
-			meta.gloss = "扁平"
-			meta.code = "FLATPAK"
-		default:
-			meta.number = "02.1"
-			meta.where = "Software  /  Browse all"
-			meta.gloss = "導入"
-			meta.code = "SOFTWARE"
-		}
-	case a.view == viewInstalled:
-		meta.number = "03.1"
-		meta.where = "Library  /  Installed apps"
-		meta.gloss = "済"
-		meta.categoryGloss = "蔵書"
-		meta.code = "APPS"
-	case a.view == viewUpdates:
-		meta.number = "03.2"
-		meta.where = "Library  /  Updates"
-		meta.gloss = "更新"
-		meta.categoryGloss = "蔵書"
-		meta.code = "UPDATES"
-	case a.view == viewPreferences:
-		meta.number = "04"
-		meta.where = "Settings"
-		meta.gloss = "設定"
-		meta.categoryGloss = "設定"
-		meta.code = "PREFS"
 	}
-
 	if !desktopLook.Gloss {
 		meta.gloss = ""
-		meta.categoryGloss = ""
 	}
-
-	nav := a.marketNavigation()
-	at, total := 0, 0
-	for _, entry := range nav {
-		if entry.heading {
-			continue
-		}
-		total++
-		if a.navSelected(entry) {
-			at = total
-		}
-	}
-	if a.view == viewPreferences {
-		total++
-		at = total
-	} else {
-		total++
-	}
-	meta.ordinalAt = at
-	meta.ordinalOf = total
 	return meta
 }
 

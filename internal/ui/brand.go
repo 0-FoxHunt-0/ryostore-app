@@ -24,25 +24,6 @@ var ryokuMark = func() paint.ImageOp {
 	return paint.NewImageOp(img)
 }()
 
-func (a *App) anyNavGroupOpen() bool {
-	for _, g := range a.marketNavGroups() {
-		if g.head.expanded {
-			return true
-		}
-	}
-	return false
-}
-
-func (a *App) collapseAllNavGroups() {
-	if a.collapsedGroups == nil {
-		a.collapsedGroups = map[string]bool{}
-	}
-	for _, id := range []string{"group:custom", "group:software", "group:library"} {
-		a.collapsedGroups[id] = true
-	}
-	a.moreDesktopCategories = false
-}
-
 func (a *App) brand(gtx layout.Context, compact bool) layout.Dimensions {
 	mark := func(gtx layout.Context) layout.Dimensions {
 		semantic.LabelOp("Ryoku").Add(gtx.Ops)
@@ -55,9 +36,9 @@ func (a *App) brand(gtx layout.Context, compact bool) layout.Dimensions {
 	if compact {
 		return layout.Center.Layout(gtx, mark)
 	}
-	anyOpen := a.anyNavGroupOpen()
+	anyOpen := a.openFolder != ""
 	if anyOpen && a.collapseAllBtn.Clicked(gtx) {
-		a.collapseAllNavGroups()
+		a.openFolder = ""
 	}
 	btnColor := colors.dim
 	if anyOpen {
@@ -86,7 +67,7 @@ func (a *App) brand(gtx layout.Context, compact bool) layout.Dimensions {
 					gtx = gtx.Disabled()
 				}
 				return a.collapseAllBtn.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					semantic.LabelOp("Collapse all sections").Add(gtx.Ops)
+					semantic.LabelOp("Close the open folder").Add(gtx.Ops)
 					side := gtx.Dp(28)
 					gtx.Constraints = layout.Exact(image.Pt(side, side))
 					return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

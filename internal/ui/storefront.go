@@ -199,17 +199,6 @@ func (a *App) navigate(view string) {
 	}
 	a.motionFrom = a.view
 	a.view = view
-	if a.collapsedGroups != nil {
-		if isDesktopView(view) && view != "desktop:installed" {
-			delete(a.collapsedGroups, "group:custom")
-		}
-		if view == viewBrowse {
-			delete(a.collapsedGroups, "group:software")
-		}
-		if view == viewInstalled || view == viewUpdates || view == "desktop:installed" {
-			delete(a.collapsedGroups, "group:library")
-		}
-	}
 	a.query.SetText("")
 	a.lastQuery = ""
 	a.source = sourceAll
@@ -227,6 +216,7 @@ func (a *App) navigate(view string) {
 	a.storefrontList.Position = layout.Position{}
 	a.detailList.Position = layout.Position{}
 	a.sourcesOpen = false
+	a.followPage()
 	if view == viewInstalled || view == viewUpdates {
 		a.startScan(view == viewUpdates)
 	}

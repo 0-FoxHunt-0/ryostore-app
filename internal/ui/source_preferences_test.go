@@ -55,16 +55,18 @@ func TestSourceChoicesHideInstalledCategories(t *testing.T) {
 			}
 			software := next.Apps || next.Nix || next.Flatpak
 			nav := map[string]bool{}
-			for _, row := range a.marketNavigation() {
-				nav[row.id] = true
+			for _, f := range a.tree() {
+				nav[f.id] = true
+				for _, r := range f.rows {
+					nav[r.id] = true
+				}
 			}
 			for id, want := range map[string]bool{
-				viewDiscover:        next.Customisations || software,
-				"group:custom":      next.Customisations,
-				"desktop:installed": next.Customisations,
-				"group:software":    software,
-				"group:library":     next.Customisations || software,
-				viewInstalled:       software, viewUpdates: software,
+				viewDiscover:    next.Customisations || software,
+				"look":          next.Customisations,
+				"apps":          software,
+				"library":       next.Customisations || software,
+				viewUpdates:     software,
 				"software:apps": next.Apps, "software:nix": next.Nix, "software:flatpak": next.Flatpak,
 				viewCreators: next.Customisations || next.Apps,
 			} {

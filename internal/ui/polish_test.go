@@ -34,7 +34,11 @@ func TestSetupBranches(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			a := &App{state: st, welcome: true, view: viewWelcome}
+			entries, err := desktopcatalog.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := &App{state: st, welcome: true, view: viewWelcome, desktopEntries: entries}
 			a.host.Distro = tc.d
 			a.selected = tc.d
 			a.loadSetupChoices()
@@ -59,10 +63,10 @@ func TestSetupBranches(t *testing.T) {
 			}
 			custom, software := false, false
 			for _, row := range a.marketNavigation() {
-				if row.id == desktopPrefix+"all" {
+				if row.id == "shells" {
 					custom = true
 				}
-				if row.id == viewBrowse {
+				if row.id == "apps" {
 					software = true
 				}
 			}
@@ -94,39 +98,6 @@ func TestPromotionalBannerFits(t *testing.T) {
 		if navigationIcons[desktopPrefix+c.ID] == nil {
 			t.Fatalf("missing category icon %s", c.ID)
 		}
-	}
-}
-
-func TestNavigationTreeCollapsesNestedGroups(t *testing.T) {
-	a := storefrontFixture(t)
-	find := func(id string) (marketNav, bool) {
-		for _, r := range a.marketNavigation() {
-			if r.id == id {
-				return r, true
-			}
-		}
-		return marketNav{}, false
-	}
-	if r, ok := find(desktopPrefix + "bar"); !ok || r.depth != 1 {
-		t.Fatal("bar must be nested under customisation")
-	}
-	if r, ok := find(desktopPrefix + "lockscreen"); !ok || r.depth != 1 {
-		t.Fatal("lockscreens must be directly accessible under customisation")
-	}
-	a.toggleNavGroup("more-components")
-	if r, ok := find(desktopPrefix + "settings"); !ok || r.depth != 2 {
-		t.Fatal("extra category must be nested")
-	}
-	a.toggleNavGroup("group:custom")
-	if _, ok := find(desktopPrefix + "bar"); ok {
-		t.Fatal("collapsed group leaked children")
-	}
-	if _, ok := find(viewBrowse); !ok {
-		t.Fatal("collapsing customisation hid software")
-	}
-	a.toggleNavGroup("group:custom")
-	if _, ok := find(desktopPrefix + "settings"); !ok {
-		t.Fatal("nested expansion lost")
 	}
 }
 
@@ -173,6 +144,8 @@ func TestNavigationGroupAnimationAndDesktopLayouts(t *testing.T) {
 	desktopLook.ReduceMotion = false
 	defer func() { desktopLook.ReduceMotion = oldReduce }()
 	a.syncMotion()
+	a.desktopEntries, _ = desktopcatalog.Load()
+	a.openFolder = "shells"
 
 	now := time.Unix(200, 0)
 	frame := func(ts time.Time) []animatedNavRow {
@@ -184,7 +157,7 @@ func TestNavigationGroupAnimationAndDesktopLayouts(t *testing.T) {
 			Constraints: layout.Constraints{Min: image.Pt(240, 600), Max: image.Pt(240, 600)},
 		}
 		a.marketNavRows(gtx, false)
-		return a.animatedMarketNavigation(gtx)
+		return a.animatedMarketNavigation(gtx, false)
 	}
 
 	// Initial frame snaps open immediately without animating from 0.
@@ -193,21 +166,21 @@ func TestNavigationGroupAnimationAndDesktopLayouts(t *testing.T) {
 		t.Fatal("expected initial navigation rows")
 	}
 
-	// Collapse customisation and sample halfway through the 220ms transition.
-	a.toggleNavGroup("group:custom")
+	// Close the folder and sample halfway through the 220ms transition.
+	a.toggleFolder("shells")
 	frame(now.Add(10 * time.Millisecond))
 	mid := frame(now.Add(110 * time.Millisecond))
-	var customHead, barChild animatedNavRow
+	var head, barChild animatedNavRow
 	for _, r := range mid {
-		if r.nav.id == "group:custom" {
-			customHead = r
+		if r.nav.id == "shells" {
+			head = r
 		}
 		if r.nav.id == desktopPrefix+"bar" {
 			barChild = r
 		}
 	}
-	if customHead.expandProgress <= 0 || customHead.expandProgress >= 1 {
-		t.Fatalf("expected midpoint expandProgress in (0,1), got %v", customHead.expandProgress)
+	if head.expandProgress <= 0 || head.expandProgress >= 1 {
+		t.Fatalf("expected midpoint expandProgress in (0,1), got %v", head.expandProgress)
 	}
 	if barChild.scale <= 0 || barChild.scale >= 1 {
 		t.Fatalf("expected midpoint child scale in (0,1), got %v", barChild.scale)
@@ -222,7 +195,6 @@ func TestNavigationGroupAnimationAndDesktopLayouts(t *testing.T) {
 	}
 
 	// Verify redesigned Installed components classification, sorting, & layout.
-	a.desktopEntries, _ = desktopcatalog.Load()
 	a.desktopReceipts = []desktopcatalog.Receipt{
 		{Category: "subshells", ID: "arcane", Name: "Arcane", Version: "1.0.1", Parts: []string{"bar/arcane", "desktopWidgets/arcane"}},
 		{Category: "subshells", ID: "caelestia", Name: "Caelestia", Version: "2.2.1"},
@@ -305,22 +277,22 @@ func TestSheetChromeAndMaximalism(t *testing.T) {
 	// Verify sheetPageMeta across views.
 	a.navigate(viewDiscover)
 	m := a.currentSheetMeta()
-	if m.number != "00" || m.where != "Discover" || m.gloss != "発見" || m.code != "DISCOVER" {
+	if m.number != "00" || m.where != "Discover" || m.gloss != "発見" {
 		t.Fatalf("unexpected Discover meta: %+v", m)
 	}
 	a.navigate(desktopPrefix + "subshells")
 	m = a.currentSheetMeta()
-	if m.number != "01.2" || m.gloss != "殻" || m.code != "subshells" {
+	if m.number != "02.1" || m.gloss != "殻" || m.where != "Shells / Subshells" {
 		t.Fatalf("unexpected Subshells meta: %+v", m)
 	}
 	a.desktopSelected = "arcane:"
 	m = a.currentSheetMeta()
-	if m.code != "arcane" || m.where != "Customisation  /  Arcane" {
+	if m.where != "Shells / Subshells / Arcane" {
 		t.Fatalf("unexpected detail meta: %+v", m)
 	}
 	a.navigate("desktop:installed")
 	m = a.currentSheetMeta()
-	if m.number != "03.3" || m.code != "INSTALLED" || m.gloss != "構成" {
+	if m.number != "06.1" || m.where != "Library / Installed" {
 		t.Fatalf("unexpected Installed desktop meta: %+v", m)
 	}
 

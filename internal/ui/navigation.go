@@ -30,10 +30,9 @@ var navigationIcons = func() map[string]*widget.Icon {
 	out := map[string]*widget.Icon{}
 	for name, data := range map[string][]byte{
 		viewDiscover: icons.ActionExplore, viewBrowse: icons.ActionViewModule, viewCreators: icons.SocialPeople,
-		"tree-folder": icons.FileFolder, "tree-folder-open": icons.FileFolderOpen, "tree-down": icons.NavigationExpandMore,
 		"promo-play": icons.AVPlayArrow, "promo-pause": icons.AVPause,
-		"group:custom": icons.FileFolderOpen, "group:software": icons.FileFolderOpen, "group:library": icons.FileFolderOpen,
-		desktopPrefix + "subshells": icons.HardwareDesktopWindows, desktopPrefix + "bar": icons.ActionViewDay, desktopPrefix + "colorscheme": icons.ImagePalette, desktopPrefix + "launcher": icons.NavigationApps, desktopPrefix + "desktopWidgets": icons.ActionDashboard, desktopPrefix + "dock": icons.HardwareDock, "software:apps": icons.ActionExtension, "software:flatpak": icons.FileCloudDownload, "more-components": icons.NavigationExpandMore,
+		"shells": icons.HardwareDesktopWindows, "look": icons.ImagePalette, "panels": icons.ActionViewQuilt, "apps": icons.NavigationApps, "library": icons.FileFolder,
+		desktopPrefix + "subshells": icons.HardwareDesktopWindows, desktopPrefix + "bar": icons.ActionViewDay, desktopPrefix + "colorscheme": icons.ImagePalette, desktopPrefix + "launcher": icons.NavigationApps, desktopPrefix + "desktopWidgets": icons.ActionDashboard, desktopPrefix + "dock": icons.HardwareDock, "software:apps": icons.ActionExtension, "software:flatpak": icons.FileCloudDownload,
 		desktopPrefix + "fastfetch":       icons.HardwareComputer,
 		desktopPrefix + "rice":            icons.ImageStyle,
 		desktopPrefix + "all":             icons.ActionViewModule,
@@ -82,8 +81,8 @@ var roundedIcons = func() map[string]*widget.Icon {
 
 var roundedNames = map[string]string{
 	viewDiscover: "explore", viewBrowse: "grid_view", viewCreators: "group",
-	"group:custom": "palette", "group:software": "apps", "group:library": "inventory_2",
-	"more-components": "extension", "software:apps": "rocket_launch",
+	"shells": "desktop_windows", "look": "palette", "panels": "select_window", "apps": "apps", "library": "inventory_2",
+	"software:apps":             "rocket_launch",
 	desktopPrefix + "subshells": "desktop_windows", desktopPrefix + "bar": "toolbar", desktopPrefix + "colorscheme": "palette",
 	desktopPrefix + "launcher": "apps", desktopPrefix + "desktopWidgets": "widgets", desktopPrefix + "dock": "dock_to_bottom",
 	desktopPrefix + "fastfetch": "terminal", desktopPrefix + "rice": "image", desktopPrefix + "all": "grid_view", desktopPrefix + "settings": "settings",
@@ -260,10 +259,12 @@ func (a *App) railAction(gtx layout.Context, click *kit.Click, id, name string, 
 type navRowSpec struct {
 	id, title, count  string
 	compact, selected bool
-	// heading is a group's name; a row that folds carries a chevron, turned from
-	// 0 closed to 1 open
-	heading, folds bool
-	turn           float32
+	// a leaf is a page in a folder and has no icon, or its creator's picture
+	leaf    bool
+	creator string
+	// a row that folds carries a chevron, turned from 0 closed to 1 open
+	folds, dot bool
+	turn       float32
 	// marked is a selection the rail already draws, gliding between its rows
 	marked bool
 }
@@ -318,15 +319,25 @@ func (a *App) navRow(gtx layout.Context, click *kit.Click, row navRowSpec) layou
 
 		iconSize, inset := spec.Size.NavIcon, gtx.Dp(unit.Dp(spec.Size.NavInset))
 		if row.compact {
-			center((size.X-gtx.Dp(unit.Dp(iconSize)))/2, icon(row.id, iconSize))
+			side := gtx.Dp(unit.Dp(iconSize))
+			center((size.X-side)/2, icon(row.id, iconSize))
+			if row.dot {
+				a.treeDot(gtx, image.Pt((size.X+side)/2, (size.Y-side)/2))
+			}
 			return layout.Dimensions{Size: size}
 		}
 		x, end := inset, size.X-inset
 		role := th.T.Label
-		if row.heading {
-			role = th.T.Group
-		} else {
-			x += center(x, icon(row.id, iconSize)) + gtx.Dp(unit.Dp(spec.Size.NavGap))
+		lead := gtx.Dp(unit.Dp(iconSize)) + gtx.Dp(unit.Dp(spec.Size.NavGap))
+		switch {
+		case row.creator != "":
+			x += lead
+			x += center(x, func(gtx layout.Context) layout.Dimensions { return a.creatorAvatar(gtx, row.creator, 20) }) + gtx.Dp(8)
+		case row.leaf:
+			x += lead
+		default:
+			center(x, icon(row.id, iconSize))
+			x += lead
 		}
 		if role.Face.Weight > font.Medium {
 			role = th.T.Row
@@ -341,6 +352,10 @@ func (a *App) navRow(gtx layout.Context, click *kit.Click, row navRowSpec) layou
 				return navIcon(gtx, "expand", ink)
 			})
 			end -= gtx.Dp(8)
+		}
+		if row.dot {
+			a.treeDot(gtx, image.Pt(end-gtx.Dp(4), size.Y/2))
+			end -= gtx.Dp(16)
 		}
 		if row.count != "" {
 			rec := op.Record(gtx.Ops)

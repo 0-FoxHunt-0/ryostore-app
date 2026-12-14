@@ -90,7 +90,9 @@ type App struct {
 	desktopResult                                  chan desktopInstallResult
 	desktopMessage                                 string
 	desktopMessageBad                              bool
-	collapsedGroups                                map[string]bool
+	openFolder                                     string
+	entryCounts                                    map[string]int
+	countedEntries                                 []desktopcatalog.Entry
 	navGroupMotion                                 map[string]*anim.Tween
 	promoDeadline                                  time.Time
 	promoPaused                                    bool
@@ -117,7 +119,6 @@ type App struct {
 	collapseAllBtn                                 kit.Click
 	compactSearchBtn                               kit.Click
 	navHoverLean                                   map[string]*anim.Tween
-	moreDesktopCategories                          bool
 	navSelection                                   railSelection
 	desktopEntries                                 []desktopcatalog.Entry
 	desktopRefresh                                 chan []desktopcatalog.Entry
@@ -788,7 +789,10 @@ func (a *App) header(gtx layout.Context) layout.Dimensions {
 	}
 	switch a.view {
 	case viewBrowse:
-		title = softwareViewLabel(a.source)
+		title = "Browse all"
+		if _, row, ok := a.openRow(); ok {
+			title = row.title
+		}
 	case viewInstalled:
 		title = "Installed"
 	case viewUpdates:

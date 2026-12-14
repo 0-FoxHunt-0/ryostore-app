@@ -54,7 +54,7 @@ type railSelection struct {
 	spanSelection
 }
 
-func (s *railSelection) draw(gtx layout.Context, top, bottom float32, offset int, reduce bool) {
+func (s *railSelection) draw(gtx layout.Context, left int, top, bottom float32, offset int, reduce bool) {
 	s.target(gtx.Now, top, bottom, reduce)
 	a, b, moving := s.sample(gtx.Now)
 	a -= float32(offset)
@@ -66,7 +66,8 @@ func (s *railSelection) draw(gtx layout.Context, top, bottom float32, offset int
 		}
 		return
 	}
-	w := float32(gtx.Constraints.Min.X)
+	defer op.Offset(image.Pt(left, 0)).Push(gtx.Ops).Pop()
+	w := float32(gtx.Constraints.Min.X - left)
 	cut := float32(gtx.Dp(8))
 	ink := blendColor(colors.rail, colors.accent, 0.15)
 	if !moving {
