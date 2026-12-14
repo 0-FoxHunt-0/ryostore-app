@@ -3,36 +3,7 @@ package ui
 import (
 	"image"
 	"testing"
-	"time"
-
-	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/unit"
-	"gioui.org/widget"
 )
-
-func TestListingHeroResponsiveFit(t *testing.T) {
-	a := storefrontFixture(t)
-	for _, width := range []int{320, 640, 1100, 1600, 2400} {
-		var ops op.Ops
-		gtx := layout.Context{Ops: &ops, Now: time.Now(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Max: image.Pt(width, 900)}}
-		d := a.listingHero(gtx, "test", "Glasspane", "aethctl", "v1.0", 4, func(ctx layout.Context, i int, fit widget.Fit) layout.Dimensions {
-			if fit != widget.Fill {
-				t.Fatalf("expected edge-to-edge fill at %d: %v", width, fit)
-			}
-			return layout.Dimensions{Size: ctx.Constraints.Min}
-		})
-		if d.Size != image.Pt(width, (width*9+8)/16) {
-			t.Fatalf("incorrect 16:9 hero: %v", d.Size)
-		}
-		for _, count := range []int{2, 4, 8, 12} {
-			d := a.heroCarousel(gtx, "test", width, count, colors.bright)
-			if d.Size != image.Pt(heroCarouselWidth(gtx, width, count), 48) {
-				t.Fatalf("incorrect carousel size: %v", d.Size)
-			}
-		}
-	}
-}
 
 func TestProductIconAssets(t *testing.T) {
 	a := storefrontFixture(t)

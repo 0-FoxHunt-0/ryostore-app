@@ -15,8 +15,8 @@ func TestDiscoverOrder(t *testing.T) {
 		choices state.SourceChoices
 		want    []string
 	}{
-		{"everything", state.SourceChoices{Customisations: true, Apps: true, Nix: true, Flatpak: true}, []string{"featured", "creators", "new", "ryoku", "creative", "gaming", "everyday"}},
-		{"without desktop items", state.SourceChoices{Apps: true, Nix: true, Flatpak: true}, []string{"creators", "ryoku", "creative", "gaming", "everyday"}},
+		{"everything", state.SourceChoices{Customisations: true, Apps: true, Nix: true, Flatpak: true}, []string{"featured", "creators", "new", "ryoku", "devs", "creative", "gaming", "everyday"}},
+		{"without desktop items", state.SourceChoices{Apps: true, Nix: true, Flatpak: true}, []string{"creators", "ryoku", "devs", "creative", "gaming", "everyday"}},
 		{"only desktop items", state.SourceChoices{Customisations: true}, []string{"featured", "creators", "new"}},
 	} {
 		if !a.saveSourceChoices(tc.choices) {

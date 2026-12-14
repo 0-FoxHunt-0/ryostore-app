@@ -2,42 +2,54 @@ package ui
 
 import (
 	"image"
+	"slices"
+	"strings"
 	"testing"
-	"time"
 
-	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/unit"
 	"github.com/Ryoku-dev/ryostore-app/internal/catalog"
+	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
 )
 
-func TestCommunityPromotionsScope(t *testing.T) {
-	a := storefrontFixture(t)
-	a.source = "nix-flake"
+func TestAppsByRyokuDevs(t *testing.T) {
+	a := treeFixture(t)
 	a.state.Data.Sources = &state.SourceChoices{Apps: true}
-	items := a.communityPromotions()
-	if len(items) != 2 || items[0].id != "community:tendril" || items[1].id != "community:valen" {
-		t.Fatalf("unexpected promotions: %+v", items)
+	row := func() (out treeRowSpec, ok bool) {
+		for _, f := range a.tree() {
+			for _, r := range f.rows {
+				if r.id == viewDevApps {
+					return r, true
+				}
+			}
+		}
+		return
 	}
-	for _, item := range items {
-		if item.app == nil || item.app.Ecosystem == nil || !item.app.Ecosystem.Independent {
+	r, ok := row()
+	if !ok || r.count != 2 {
+		t.Fatalf("the sidebar says %+v", r)
+	}
+	a.openTreeRow(r)
+	for _, size := range []image.Point{{760, 2400}, {1280, 1600}} {
+		said := newStoreWindow(a, size).labels()
+		for _, words := range []string{"By Ryoku devs", "Tendril", "Valen", "View submissions by aethctl", "View submissions by dodo986", "Made by the Ryoku team"} {
+			if !strings.Contains(said, words) {
+				t.Errorf("%v: the page does not say %q", size, words)
+			}
+		}
+	}
+	for _, item := range a.curatedApps(communityApps) {
+		if item.Ecosystem == nil || !item.Ecosystem.Independent {
 			t.Fatalf("independent project exposed as official: %+v", item)
 		}
-		a.loadIcon(*item.app)
-		if _, ok := a.artwork(item.id); !ok {
-			t.Fatalf("missing bundled icon: %s", item.id)
+		if _, ok := a.artwork(item.ID); !ok {
+			t.Fatalf("missing bundled icon: %s", item.ID)
 		}
-		a.loadLocalPreview(item.id)
-		want := 6
-		if item.id == "community:valen" {
-			want = 4
+		if want := map[string]int{"community:tendril": 6, "community:valen": 4}[item.ID]; len(a.screenshotIndices(item.ID)) != want {
+			t.Fatalf("wrong gallery size for %s", item.ID)
 		}
-		if len(a.screenshotIndices(item.id)) != want {
-			t.Fatalf("wrong gallery size for %s", item.id)
-		}
-		if _, ok := a.screenshot(item.id, 0); !ok {
-			t.Fatalf("missing bundled screenshot: %s", item.id)
+		i := slices.IndexFunc(a.creatorProfiles(), func(p creatorProfile) bool { return p.name == item.Developer })
+		if i < 0 || !slices.ContainsFunc(a.creatorProfiles()[i].apps, func(other model.Application) bool { return other.ID == item.ID }) {
+			t.Errorf("%s is not on the page of %s", item.Name, item.Developer)
 		}
 	}
 	for _, item := range catalog.RyokuApplications() {
@@ -48,33 +60,9 @@ func TestCommunityPromotionsScope(t *testing.T) {
 	if got := a.search("Valen").apps; len(got) == 0 || got[0].ID != "community:valen" {
 		t.Fatalf("a search does not find a community project: %+v", got)
 	}
-	a.source = sourceAll
-	if len(a.communityPromotions()) != 0 {
-		t.Fatal("community footer leaked into Browse all")
-	}
-	a.source = "nix-flake"
-	a.view = viewDiscover
-	if len(a.communityPromotions()) != 0 {
-		t.Fatal("community footer leaked into Discover")
-	}
-	a.view = viewBrowse
-	a.state.Data.Sources = &state.SourceChoices{}
-	if len(a.communityPromotions()) != 0 {
-		t.Fatal("community footer ignored disabled Apps source")
-	}
-}
-
-func TestCommunityFooterFits(t *testing.T) {
-	a := storefrontFixture(t)
-	a.source = "nix-flake"
-	a.state.Data.Sources = &state.SourceChoices{Apps: true}
-	for _, width := range []int{460, 680, 1080} {
-		var ops op.Ops
-		gtx := layout.Context{Ops: &ops, Now: time.Now(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, 480)}}
-		d := a.communityFooter(gtx, a.communityPromotions())
-		if d.Size.X != width || d.Size.Y > 480 || d.Size.Y == 0 {
-			t.Fatalf("footer at %d: %v", width, d.Size)
-		}
+	a.state.Data.Sources = &state.SourceChoices{Customisations: true}
+	if _, ok := row(); ok || a.viewEnabled(viewDevApps) {
+		t.Fatal("the page is there with apps turned off")
 	}
 }
 

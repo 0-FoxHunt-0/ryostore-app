@@ -25,7 +25,7 @@ func (a *App) browse(gtx layout.Context) layout.Dimensions {
 			return layout.Stack{}.Layout(gtx,
 				layout.Expanded(func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min = gtx.Constraints.Max
-					if len(a.discoverApps) == 0 && len(a.communityPromotions()) == 0 {
+					if len(a.discoverApps) == 0 {
 						return a.empty(gtx, "No matches", "Try a different category or source.")
 					}
 					return a.appGrid(gtx, a.discoverApps)

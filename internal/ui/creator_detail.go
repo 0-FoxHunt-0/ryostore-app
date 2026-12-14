@@ -145,33 +145,37 @@ func (a *App) creatorDetail(gtx layout.Context, profiles []creatorProfile) []lay
 	return rows
 }
 
-// creatorHead is who the creator is, how much of what they made, and the menu
-// that picks one kind of it.
+// creatorHead is who the creator is and a tab for each kind of thing they made.
 func (a *App) creatorHead(gtx layout.Context, p creatorProfile, groups []creatorGroup, chosen int, choose func(int)) layout.Dimensions {
 	github := a.desktopPlaque("creator-github-head:" + creatorKey(p.name))
 	if github.Clicked(gtx) {
 		openLink(creatorGitHubURL(p.name))
 	}
-	counts, options := []string{plural(p.items(), "item")}, []string{fmt.Sprintf("Everything (%d)", p.items())}
+	tabs, counts := []string{"Everything"}, []int{p.items()}
 	for _, g := range groups {
-		options = append(options, fmt.Sprintf("%s (%d)", g.title, g.size()))
-		if g.id != creatorParts {
-			counts = append(counts, fmt.Sprintf("%s %d", g.title, g.size()))
-		}
+		tabs, counts = append(tabs, g.title), append(counts, g.size())
 	}
 	return layout.Inset{Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.creatorAvatar(gtx, p.name, 84) }),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.creatorAvatar(gtx, p.name, 112) }),
 					layout.Rigid(layout.Spacer{Width: 16}.Layout),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(heading(a.theme, 28, p.name, colors.bright).Layout),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+									layout.Rigid(heading(a.theme, 28, p.name, colors.bright).Layout),
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										if !a.onTeam(p.name) {
+											return layout.Dimensions{}
+										}
+										return layout.Inset{Left: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.teamBadge(gtx, false) })
+									}),
+								)
+							}),
 							layout.Rigid(layout.Spacer{Height: 4}.Layout),
 							layout.Rigid(label(a.theme, 14, a.craft(p), colors.subtle).Layout),
-							layout.Rigid(layout.Spacer{Height: 8}.Layout),
-							layout.Rigid(monoLabel(a.theme, 11, caps(strings.Join(counts, "  ·  ")), colors.subtle).Layout),
 						)
 					}),
 					layout.Rigid(layout.Spacer{Width: 12}.Layout),
@@ -182,7 +186,9 @@ func (a *App) creatorHead(gtx layout.Context, p creatorProfile, groups []creator
 				if len(groups) < 2 {
 					return layout.Dimensions{}
 				}
-				return layout.Inset{Top: 16}.Layout(gtx, a.picker(&a.creatorPicker, 210, options, chosen+1, func(i int) { choose(i - 1) }))
+				return layout.Inset{Top: 18}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return a.choiceChips(gtx, "creator", tabs, counts, chosen+1, func(i int) { choose(i - 1) })
+				})
 			}),
 		)
 	})

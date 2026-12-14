@@ -14,7 +14,7 @@ import (
 )
 
 func spotBoard() spots.Board {
-	link := "https://github.com/example/repo"
+	link := "https://example.org/repo"
 	return spots.Board{Booking: true, Week: 20, Month: 60, Spots: []spots.Spot{
 		{State: spots.Open}, {State: spots.Reserved}, {State: spots.Booked, Name: "Example repo", Line: "Finds files.", Link: link},
 	}}
@@ -49,20 +49,20 @@ func TestSpotCards(t *testing.T) {
 	if !slices.Equal(opened, []string{spots.Page}) {
 		t.Fatalf("booking opened %v", opened)
 	}
-	if _, ok := w.find("GitHub"); ok {
+	if _, ok := w.find("Visit"); ok {
 		t.Error("a booked spot is already a link")
 	}
 
 	a.spots.Spots[2].State, a.spots.Spots[2].End = spots.Live, time.Now().AddDate(0, 0, 3)
 	w.frames()
-	w.click(t, "GitHub")
-	if len(opened) != 2 || opened[1] != "https://github.com/example/repo" {
+	w.click(t, "Visit")
+	if len(opened) != 2 || opened[1] != "https://example.org/repo" {
 		t.Fatalf("the live spot opened %v", opened)
 	}
-	a.spots.Spots[2].Link = "https://example.org"
+	a.spots.Spots[2].Link = "https://github.com/example/repo"
 	w.frames()
-	if _, ok := w.find("Visit"); !ok {
-		t.Error("a website's button does not say Visit")
+	if _, ok := w.find("Visit"); ok {
+		t.Error("a repository's button does not say GitHub")
 	}
 
 	a.spots.Booking = false

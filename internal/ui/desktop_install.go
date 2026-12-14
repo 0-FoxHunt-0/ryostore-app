@@ -1,215 +1,58 @@
 package ui
 
 import (
-	"context"
-	"os"
-	"time"
-
-	"gioui.org/layout"
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 )
 
-type desktopInstallResult struct {
-	name string
-	verb string
-	err  error
-}
-
+// desktopActionState is what an item's page offers to do with it.
 type desktopActionState struct {
-	action         string
-	verb           string
-	message        string
-	enabled        bool
-	showRemove     bool
-	removeEnabled  bool
-	ownedElsewhere bool
+	action, verb, message     string
+	enabled                   bool
+	showRemove, removeEnabled bool
 }
 
 func (a *App) desktopAction(e desktopcatalog.Entry) desktopActionState {
-	state := desktopActionState{
-		action:  "Install",
-		verb:    "install",
-		message: "Install this content from the bundled Ryostore catalogue. Your active desktop will not be changed.",
-	}
-	if e.Release.StoreBase != "" {
-		state.message = "Download and verify this release from Ryostore. Your active desktop will stay the same."
-	}
-	if e.ProductCategory() == "lockscreens" {
-		state.message = "Install this lockscreen locally without changing your active lock screen."
-	}
-	if e.Category == "fastfetch" {
-		state.message = "Install this Fastfetch style locally. Apply it here or in Ryoku Settings."
-	}
-	if e.Category == "rice" {
-		state.message = "Download this look. Your desktop stays as it is until you apply it."
-	}
-	if e.Part == "" && e.Release.Metadata.ComponentsOnly {
-		state.action = "Install collection"
+	free := a.activeJob(e.ID()) == nil && !previewBuild()
+	get := free && a.sourceChoices().Customisations && !e.Release.DownloadPaused
+	state := desktopActionState{action: "Install", verb: "install", enabled: get, message: "Nothing on your desktop changes until you apply it."}
+	if !desktopcatalog.CanApply(e) {
+		state.message = "Nothing on your desktop changes until you use it."
 	}
 
-	var matched *desktopcatalog.Receipt
+	var held *desktopcatalog.Receipt
 	for i := range a.desktopReceipts {
-		r := &a.desktopReceipts[i]
-		if !r.Holds(e) {
-			continue
-		}
-		if matched == nil || r.Source == "" {
-			matched = r
-			if r.Source == "" {
-				break
-			}
+		if r := &a.desktopReceipts[i]; r.Holds(e) && (held == nil || r.Source == "" && held.Source != "") {
+			held = r
 		}
 	}
-
-	if matched == nil {
-		state.enabled = a.desktopJob == "" && a.sourceChoices().Customisations && !a.busy
-		if e.Release.DownloadPaused {
-			state.enabled = false
-			state.message = e.Release.DownloadPauseReason
+	switch {
+	case held == nil:
+	case held.Source == "" && !held.HoldsAll(e):
+		state.message = "You have only part of " + e.Name + ". Install adds the rest, and Remove takes out the part you have."
+	case held.Source == "" && storeorigin.Newer(e.Release.Version, held.Version):
+		state.action, state.message = "Update", "Version "+e.Release.Version+" is ready. You have "+held.Version+"."
+	case held.Source == "" && storeorigin.Newer(held.Version, e.Release.Version):
+		state.action, state.verb, state.enabled, state.message = "Installed", "", false, "Your version is newer than the one in the store."
+	case desktopcatalog.CanApply(e):
+		state.action, state.verb, state.enabled, state.message = "Apply", "apply", free, "Installed. Apply switches your desktop to it."
+		if e.Category == "rice" {
+			state.message = "Installed. Ryogami can put your own look back."
 		}
-	} else {
-		if matched.Source != "" {
-			state.ownedElsewhere = true
-		}
+	case held.Source != "":
+		state.action, state.verb, state.enabled, state.message = "Installed", "", false, "Already installed from "+held.Source+"."
+	default:
+		state.action, state.message = "Install again", "Installed. Install it again if its files were changed."
+	}
+	if held != nil {
 		state.showRemove = desktopcatalog.CanRemove(e, a.desktopReceipts)
-		state.removeEnabled = state.showRemove && a.desktopJob == "" && !a.busy
-		if matched.Source == "" && !matched.HoldsAll(e) {
-			state.enabled = a.desktopJob == "" && a.sourceChoices().Customisations && !a.busy && !e.Release.DownloadPaused
-			state.message = "You have only part of " + e.Name + ". Install adds the rest, and Remove takes out the part you have."
-			if e.Release.DownloadPaused {
-				state.message = e.Release.DownloadPauseReason
-			}
-		} else if matched.Source == "" && storeorigin.Newer(matched.Version, e.Release.Version) {
-			state.action, state.verb = "Installed", ""
-			state.message = "Your installed version is newer than this catalogue."
-		} else if matched.Source == "" && matched.Version != e.Release.Version {
-			state.action, state.verb = "Update", "install"
-			state.enabled = !a.busy && a.desktopJob == "" && a.sourceChoices().Customisations && !e.Release.DownloadPaused
-			state.message = "A newer version is available. Install it before applying."
-		} else if desktopcatalog.CanApply(e) {
-			state.action = "Apply"
-			state.verb = "apply"
-			state.enabled = a.desktopJob == "" && !a.busy
-			switch {
-			case e.Category == "subshells" && e.Part == "":
-				state.message = "Installed. Click Apply to switch your desktop to " + e.Name + "."
-			case e.Category == "rice":
-				state.message = "Installed. Click Apply to wear " + e.Name + ". Ryogami can put your own look back."
-			case e.Category == "fastfetch":
-				state.message = "Installed. Click Apply to use this Fastfetch style."
-			default:
-				state.message = "Installed. Click Apply to activate " + e.Name + "."
-			}
-		} else if state.ownedElsewhere {
-			state.action = "Installed"
-			state.verb = ""
-			state.enabled = false
-			state.message = "Already installed from " + matched.Source + "."
-		} else {
-			if matched.Version == e.Release.Version {
-				state.action = "Reinstall"
-			} else {
-				state.action = "Update"
-			}
-			if e.Part == "" && matched.Parts != nil && matched.Version == e.Release.Version {
-				state.action = "Install remaining components"
-			}
-			state.enabled = a.desktopJob == "" && a.sourceChoices().Customisations && !a.busy
-		}
+		state.removeEnabled = state.showRemove && free
 	}
-
-	if a.desktopJob != "" {
-		state.enabled = false
-		state.removeEnabled = false
-		state.message = a.desktopJobText()
+	if state.verb == "install" && e.Release.DownloadPaused {
+		state.message = e.Release.DownloadPauseReason
 	}
-	if os.Getenv("RYOSTORE_APP_PREVIEW") == "1" {
-		state.enabled = false
-		state.removeEnabled = false
-		state.message = "Installation is disabled in this isolated visual preview."
+	if previewBuild() {
+		state.message = "Installing is turned off in this preview."
 	}
 	return state
-}
-
-func (a *App) desktopJobText() string {
-	switch a.desktopJobVerb {
-	case "apply":
-		return "Applying " + a.desktopJob + "…"
-	case "remove":
-		return "Removing " + a.desktopJob + "…"
-	default:
-		return "Installing " + a.desktopJob + "…"
-	}
-}
-
-func (a *App) desktopActionButtons(gtx layout.Context, e desktopcatalog.Entry, state desktopActionState) layout.Dimensions {
-	primary := func(gtx layout.Context) layout.Dimensions {
-		if state.enabled && a.desktopInstallButton.Clicked(gtx) {
-			switch state.verb {
-			case "apply":
-				a.applyDesktop(e)
-			case "install":
-				a.installDesktop(e)
-			}
-		}
-		if !state.enabled {
-			gtx = gtx.Disabled()
-		}
-		return button(a.theme, &a.desktopInstallButton, state.action, true).Layout(gtx)
-	}
-	if !state.showRemove {
-		return primary(gtx)
-	}
-	remove := func(gtx layout.Context) layout.Dimensions {
-		if state.removeEnabled && a.desktopRemoveButton.Clicked(gtx) {
-			a.removeDesktop(e)
-		}
-		if !state.removeEnabled {
-			gtx = gtx.Disabled()
-		}
-		return button(a.theme, &a.desktopRemoveButton, "Remove", false).Layout(gtx)
-	}
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(primary),
-		layout.Rigid(layout.Spacer{Width: 8}.Layout),
-		layout.Rigid(remove),
-	)
-}
-
-func (a *App) runDesktopJob(name, verb string, fn func(context.Context) error) {
-	if a.desktopJob != "" || a.busy || a.win == nil {
-		return
-	}
-	a.desktopJob = name
-	a.desktopJobVerb = verb
-	a.desktopMessage = ""
-	a.desktopMessageBad = false
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-		defer cancel()
-		err := fn(ctx)
-		a.desktopResult <- desktopInstallResult{name: name, verb: verb, err: err}
-		a.win.Invalidate()
-	}()
-}
-
-func (a *App) installDesktop(e desktopcatalog.Entry) {
-	a.runDesktopJob(e.Name, "install", func(ctx context.Context) error {
-		return desktopcatalog.Install(ctx, e)
-	})
-}
-
-func (a *App) applyDesktop(e desktopcatalog.Entry) {
-	receipts := append([]desktopcatalog.Receipt(nil), a.desktopReceipts...)
-	a.runDesktopJob(e.Name, "apply", func(ctx context.Context) error {
-		return desktopcatalog.Apply(ctx, e, receipts)
-	})
-}
-
-func (a *App) removeDesktop(e desktopcatalog.Entry) {
-	receipts := append([]desktopcatalog.Receipt(nil), a.desktopReceipts...)
-	a.runDesktopJob(e.Name, "remove", func(ctx context.Context) error {
-		return desktopcatalog.Remove(ctx, e, receipts)
-	})
 }

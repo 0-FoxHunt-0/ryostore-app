@@ -55,7 +55,7 @@ type settingsPage struct {
 	method                             kit.Segmented
 	openStyle, setup, check, nixCopy   kit.Plaque
 	notices                            kit.Placard
-	undo                               map[int]func()
+	actions                            map[int]func()
 	nixFound                           bool
 	nixCheckedAt                       time.Time
 }
@@ -80,28 +80,29 @@ var styleSettingsAvailable = sync.OnceValue(func() bool {
 // notify raises a placard for a change that was made, with Undo when the change
 // can be taken back.
 func (a *App) notify(now time.Time, text string, undo func()) {
+	a.notice(now, text, choose(undo != nil, "Undo", ""), undo)
+}
+
+// notice raises a placard with a button of its own, or none.
+func (a *App) notice(now time.Time, text, action string, do func()) {
 	s := &a.settings
-	action := ""
-	if undo != nil {
-		action = "Undo"
-	}
 	id := s.notices.Push(now, text, action)
-	if undo != nil {
-		if s.undo == nil || len(s.undo) > 32 {
-			s.undo = map[int]func(){}
+	if do != nil {
+		if s.actions == nil || len(s.actions) > 32 {
+			s.actions = map[int]func(){}
 		}
-		s.undo[id] = undo
+		s.actions[id] = do
 	}
 }
 
-// noticeLayer draws the placards over the whole window and runs the Undo of
-// the one that was pressed.
+// noticeLayer draws the placards over the whole window and does what the button
+// of the one that was pressed says.
 func (a *App) noticeLayer(gtx layout.Context) {
 	s := &a.settings
 	if id, ok := s.notices.Action(gtx); ok {
-		if undo := s.undo[id]; undo != nil {
-			delete(s.undo, id)
-			undo()
+		if do := s.actions[id]; do != nil {
+			delete(s.actions, id)
+			do()
 		}
 	}
 	s.notices.Layout(gtx, sharedTheme)

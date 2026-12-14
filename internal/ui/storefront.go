@@ -5,7 +5,6 @@ import (
 	"slices"
 	"time"
 
-	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -36,6 +35,9 @@ func (a *App) applicationIcon(gtx layout.Context, item model.Application, size u
 
 func (a *App) curatedApps(ids []string) []model.Application {
 	apps := make([]model.Application, 0, len(ids))
+	if a.catalog == nil {
+		return apps
+	}
 	for _, id := range ids {
 		if item, ok := a.catalog.App(id); ok && a.softwareVisible(item) {
 			apps = append(apps, item)
@@ -55,7 +57,7 @@ type discoverSection struct {
 
 func (a *App) cards(entries []desktopcatalog.Entry) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
-		return cellGrid(gtx, tileColumns(gtx), len(entries), func(gtx layout.Context, i int) layout.Dimensions { return a.desktopTile(gtx, entries[i]) })
+		return cellGrid(gtx, choose(len(entries) <= 3, min(3, tileColumns(gtx)), tileColumns(gtx)), len(entries), func(gtx layout.Context, i int) layout.Dimensions { return a.desktopTile(gtx, entries[i]) })
 	}
 }
 
@@ -68,9 +70,9 @@ func (a *App) discoverSections() []discoverSection {
 		out = append(out, discoverSection{id: "sponsored", title: "Sponsored", build: a.sponsoredRow})
 	}
 	if makers := a.creatorProfiles(); len(makers) > 0 {
-		makers = makers[:min(3, len(makers))]
+		cols := creatorColumns
 		out = append(out, discoverSection{"creators", "Creators", func(gtx layout.Context) layout.Dimensions {
-			return cellGrid(gtx, tileColumns(gtx), len(makers), func(gtx layout.Context, i int) layout.Dimensions { return a.creatorLine(gtx, makers[i]) })
+			return cellGrid(gtx, cols(gtx), min(cols(gtx), len(makers)), func(gtx layout.Context, i int) layout.Dimensions { return a.creatorCard(gtx, makers[i]) })
 		}, "creators", func() { a.navigate(viewCreators) }})
 	}
 	if fresh := a.newest(a.featuredDesktopEntries()); len(fresh) > 0 {
@@ -79,18 +81,22 @@ func (a *App) discoverSections() []discoverSection {
 	if len(a.officialShowcaseApps()) > 0 {
 		out = append(out, discoverSection{id: "ryoku", build: a.officialShowcase})
 	}
+	if apps := a.curatedApps(communityApps); len(apps) > 0 {
+		out = append(out, discoverSection{"devs", "By Ryoku devs", func(gtx layout.Context) layout.Dimensions {
+			return cellGrid(gtx, max(1, min(2, gtx.Constraints.Max.X/gtx.Dp(420))), len(apps), func(gtx layout.Context, i int) layout.Dimensions { return a.devAppTile(gtx, apps[i]) })
+		}, "apps by Ryoku devs", func() { a.navigate(viewDevApps) }})
+	}
 	for _, spec := range []struct {
 		id, title string
 		ids       []string
-		flat      bool
 	}{
-		{"creative", "Creative tools", []string{"krita", "inkscape", "kdenlive", "obs-studio", "audacity", "io.github.mifi.losslesscut"}, false},
-		{"gaming", "Gaming", []string{"com.valvesoftware.Steam", "net.lutris.Lutris", "com.heroicgameslauncher.hgl", "com.usebottles.bottles", "org.prismlauncher.PrismLauncher", "godot"}, true},
-		{"everyday", "Everyday software", []string{"firefox", "libreoffice", "md.obsidian.Obsidian", "thunderbird", "com.vscodium.codium", "dev.zed.Zed"}, false},
+		{"creative", "Creative tools", []string{"krita", "inkscape", "kdenlive", "obs-studio", "audacity", "io.github.mifi.losslesscut"}},
+		{"gaming", "Gaming", []string{"com.valvesoftware.Steam", "net.lutris.Lutris", "com.heroicgameslauncher.hgl", "com.usebottles.bottles", "org.prismlauncher.PrismLauncher", "godot"}},
+		{"everyday", "Everyday software", []string{"firefox", "libreoffice", "md.obsidian.Obsidian", "thunderbird", "com.vscodium.codium", "dev.zed.Zed"}},
 	} {
 		if apps := a.curatedApps(spec.ids); len(apps) > 0 {
 			out = append(out, discoverSection{id: spec.id, title: spec.title, build: func(gtx layout.Context) layout.Dimensions {
-				return a.appTiles(gtx, apps, spec.flat)
+				return a.appTiles(gtx, apps)
 			}})
 		}
 	}
@@ -132,11 +138,15 @@ func (a *App) editorialStorefront(gtx layout.Context) layout.Dimensions {
 }
 
 func (a *App) section(gtx layout.Context, s discoverSection, at, of int) layout.Dimensions {
+	mark := ""
+	if of > 0 {
+		mark = kit.Ordinal(at, of)
+	}
 	if s.title == "" {
 		return s.build(gtx)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.sectionHead(gtx, s, kit.Ordinal(at, of)) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.sectionHead(gtx, s, mark) }),
 		layout.Rigid(layout.Spacer{Height: 14}.Layout),
 		layout.Rigid(s.build),
 	)
@@ -157,60 +167,6 @@ func (a *App) sectionHead(gtx layout.Context, s discoverSection, mark string) la
 		layout.Rigid(layout.Spacer{Width: 12}.Layout),
 		layout.Rigid(button.Layout),
 	)
-}
-
-func (a *App) appTiles(gtx layout.Context, apps []model.Application, flat bool) layout.Dimensions {
-	cols := choose(flat || gtx.Constraints.Max.X < gtx.Dp(800), 2, 3)
-	return cellGrid(gtx, cols, len(apps), func(gtx layout.Context, i int) layout.Dimensions { return a.discoveryTile(gtx, apps[i], flat) })
-}
-
-func (a *App) discoveryTile(gtx layout.Context, item model.Application, flat bool) layout.Dimensions {
-	click := a.cardClick(item)
-	if click.Clicked(gtx) {
-		a.openDetail(item)
-	}
-	bg := colors.surface2
-	if flat {
-		bg = colors.bg
-	}
-	if lit(gtx, click) {
-		bg = blendColor(bg, colors.accent, 0.07)
-	}
-	gtx.Constraints.Min.Y = gtx.Dp(unit.Dp(102))
-	gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
-	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		semantic.LabelOp(item.Name + ", " + item.Summary).Add(gtx.Ops)
-		return a.hoverLift(gtx, item.ID, click, func(gtx layout.Context) layout.Dimensions {
-			return roundedBackground(gtx, bg, func(gtx layout.Context) layout.Dimensions {
-				return layout.UniformInset(unit.Dp(14)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.applicationIcon(gtx, item, 44) }),
-						layout.Rigid(layout.Spacer{Width: unit.Dp(12)}.Layout),
-						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									name := item.Name
-									if item.Ecosystem != nil && !item.Supports(a.selected) {
-										name += " · " + item.Ecosystem.Status
-									}
-									l := heading(a.theme, unit.Sp(15), name, colors.bright)
-									l.MaxLines = 1
-									return l.Layout(gtx)
-								}),
-								layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									text := item.Summary
-									l := label(a.theme, unit.Sp(12), text, colors.subtle)
-									l.MaxLines = 2
-									return l.Layout(gtx)
-								}),
-							)
-						}),
-					)
-				})
-			})
-		})
-	})
 }
 
 func (a *App) navigate(view string) {
@@ -235,7 +191,6 @@ func (a *App) navigate(view string) {
 	a.creatorList.Position = layout.Position{}
 	a.desktopList.Position = layout.Position{}
 	a.desktopDetailList.Position = layout.Position{}
-	a.pending = nil
 	a.showConfig = false
 	a.list.Position = layout.Position{}
 	a.storefrontList.Position = layout.Position{}

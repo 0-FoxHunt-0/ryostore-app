@@ -143,7 +143,6 @@ func (a *App) sourceRailItem(gtx layout.Context, source sourceFilter) layout.Dim
 		a.category = "All"
 		a.view = viewBrowse
 		a.selectedID = ""
-		a.pending = nil
 		a.list.Position = layout.Position{}
 	}
 

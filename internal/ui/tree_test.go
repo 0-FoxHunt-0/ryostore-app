@@ -85,7 +85,7 @@ func TestTheTreeFollowsTheSources(t *testing.T) {
 				t.Fatalf("%d folders with every source off", len(folders))
 			}
 			for _, f := range folders {
-				if f.id != viewDiscover && len(f.rows) == 0 {
+				if f.id != viewDiscover && f.id != viewCreators && len(f.rows) == 0 {
 					t.Errorf("%s is empty", f.id)
 				}
 				for _, r := range f.rows {
@@ -120,11 +120,11 @@ func TestOneFolderIsOpenAtATime(t *testing.T) {
 		t.Fatalf("docks opened %q", a.openFolder)
 	}
 	a.openCreator("aethctl")
-	if _, row, ok := a.openRow(); a.openFolder != "creators" || !ok || row.creator != "aethctl" {
-		t.Fatalf("a creator opened %q, row %+v", a.openFolder, row)
+	if f, _, ok := a.openRow(); a.openFolder != "shells" || !ok || f.id != viewCreators {
+		t.Fatalf("a creator opened %q, folder %+v", a.openFolder, f)
 	}
 	a.navigate(desktopPrefix + "all")
-	if _, _, ok := a.openRow(); a.openFolder != "creators" || ok {
+	if _, _, ok := a.openRow(); a.openFolder != "shells" || ok {
 		t.Fatalf("the page of everything belongs to no row, yet %q is open and ok is %v", a.openFolder, ok)
 	}
 	open := 0
@@ -356,26 +356,5 @@ func TestTheTreeAnswersTheKeys(t *testing.T) {
 	w.press(key.NameLeftArrow, key.NameLeftArrow)
 	if a.openFolder != "" || focused() != "panels" {
 		t.Fatalf("left twice: open %q, focus %q", a.openFolder, focused())
-	}
-}
-
-// A creator's number is what they submitted, as their list is ordered by it;
-// the parts of a desktop don't count again.
-func TestCreatorsCountWhatTheySubmitted(t *testing.T) {
-	a := treeFixture(t)
-	last := 1 << 30
-	for _, f := range a.tree() {
-		if f.id != "creators" {
-			continue
-		}
-		for _, r := range f.rows[:len(f.rows)-1] {
-			if r.creator == "aethctl" && r.count != 22 {
-				t.Errorf("aethctl submitted 22 items, not %d", r.count)
-			}
-			if r.count > last {
-				t.Errorf("%s with %d comes after %d", r.creator, r.count, last)
-			}
-			last = r.count
-		}
 	}
 }

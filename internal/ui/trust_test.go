@@ -1,0 +1,115 @@
+package ui
+
+import (
+	"image"
+	"strings"
+	"testing"
+
+	"gioui.org/io/key"
+
+	"github.com/Ryoku-dev/ryostore-app/internal/model"
+	"github.com/Ryoku-dev/ryostore-app/internal/provider"
+	"github.com/Ryoku-dev/ryostore-app/internal/state"
+	"github.com/Ryoku-dev/ryostore-app/internal/team"
+)
+
+func TestWhoIsOnTheTeam(t *testing.T) {
+	a := treeFixture(t)
+	for id, want := range map[string]bool{"glasspane": true, "iris": true, "qsbar": true, "caelestia": false, "dynamic-island": false, "clockwork-tape": false} {
+		if got := a.teamItem(wholeEntry(t, a, id)); got != want {
+			t.Errorf("%s by the team: %v", id, got)
+		}
+	}
+	// the list decides, not the program
+	a.team = team.List{"lhenr1que": true}
+	if a.teamItem(wholeEntry(t, a, "glasspane")) || !a.teamItem(wholeEntry(t, a, "caelestia")) {
+		t.Error("GitHub's answer is not used")
+	}
+}
+
+func TestAnOutsideItemAsksFirst(t *testing.T) {
+	a := treeFixture(t)
+	w := newStoreWindow(a, image.Pt(1280, 820))
+	get := func(id string) {
+		a.navigate(viewDiscover)
+		a.query.SetText(id)
+		w.frames()
+		w.click(t, "Get")
+	}
+	get("caelestia")
+	if !a.asking.Dialog.Open || len(a.jobs) != 0 {
+		t.Fatalf("asked %v, %d jobs", a.asking.Dialog.Open, len(a.jobs))
+	}
+	if said := w.labels(); !strings.Contains(said, "lhenr1que, who is not on the Ryoku team") {
+		t.Error("the question does not say who made it")
+	}
+	w.press(key.NameEscape)
+	if a.asking.Dialog.Open || len(a.jobs) != 0 || !a.searching() {
+		t.Fatalf("Escape: open %v, %d jobs, searching %v", a.asking.Dialog.Open, len(a.jobs), a.searching())
+	}
+	get("caelestia")
+	w.click(t, "Install")
+	if len(a.jobs) != 1 || a.jobs[0].entry.Release.ID != "caelestia" {
+		t.Fatalf("agreeing started %d jobs", len(a.jobs))
+	}
+	get("glasspane")
+	if a.asking.Dialog.Open || len(a.jobs) != 2 {
+		t.Fatalf("a team item: asked %v, %d jobs", a.asking.Dialog.Open, len(a.jobs))
+	}
+	for _, j := range a.jobs {
+		a.settle(t, j)
+	}
+}
+
+func TestWhatAnAppsQuestionSays(t *testing.T) {
+	a := treeFixture(t)
+	a.state.Data.Sources = &state.SourceChoices{Apps: true, Nix: true, Flatpak: true}
+	ask := func(id string, op provider.Operation) string {
+		item, ok := a.catalog.App(id)
+		if !ok {
+			t.Fatal(id)
+		}
+		v := item.Variants[a.selected][0]
+		return a.appQuestion(item, provider.Plan{Variant: v, Operation: op})
+	}
+	if got := ask("blender", provider.Install); !strings.Contains(got, "did not make or check Blender") {
+		t.Errorf("Blender: %q", got)
+	}
+	if got := ask("ryoku:ryotunes", provider.Install); strings.Contains(got, "did not") {
+		t.Errorf("Ryotunes: %q", got)
+	}
+	if got := ask("community:tendril", provider.Install); !strings.Contains(got, "aethctl is on the Ryoku team") {
+		t.Errorf("Tendril: %q", got)
+	}
+	if got := ask("blender", provider.Remove); strings.Contains(got, "did not make") {
+		t.Errorf("removing Blender: %q", got)
+	}
+	if a.teamApp(model.Application{Name: "x", Developer: "aethctl"}) {
+		t.Error("an app from Flathub wears the badge because of its maker's name")
+	}
+}
+
+func TestTheQuestionIsInTheMiddleOfTheWindow(t *testing.T) {
+	a := treeFixture(t)
+	w := newStoreWindow(a, image.Pt(1280, 820))
+	a.getDesktop(wholeEntry(t, a, "caelestia"))
+	w.frames()
+	r, ok := w.find("Cancel")
+	if !ok || r.Min.X < 440 || r.Max.X > 1000 {
+		t.Fatalf("Cancel is at %v", r)
+	}
+}
+
+func TestOnlyRyokusOwnPackagesAreCalledSo(t *testing.T) {
+	a := treeFixture(t)
+	for id, want := range map[string]bool{"blender": false, "ryoku:ryotunes": true} {
+		item, _ := a.catalog.App(id)
+		for _, variants := range item.Variants {
+			for _, v := range variants {
+				if got := sourceName(v) == "Ryoku's own packages"; got != want {
+					t.Errorf("%s through %s %s comes from %s", id, v.Kind, v.Channel, sourceName(v))
+				}
+			}
+		}
+	}
+}

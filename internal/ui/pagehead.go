@@ -49,6 +49,10 @@ func pageSentence(view, source, category string) string {
 		return categorySentences[strings.TrimPrefix(view, desktopPrefix)]
 	case view == viewCreators:
 		return "The people who make things for Ryoku."
+	case view == viewDevApps:
+		return "What people on the Ryoku team make on their own."
+	case view == viewDownloads:
+		return "What the store is doing, and what it did since you opened it."
 	case view == viewInstalled:
 		return "Apps on this computer that the store can open, update and remove."
 	case view == viewUpdates:
@@ -225,7 +229,7 @@ func (a *App) pageHead(gtx layout.Context, facts pageFacts) layout.Dimensions {
 						}
 						gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(200), gtx.Dp(112)))
 						defer artClip(gtx, gtx.Constraints.Max).Push(gtx.Ops).Pop()
-						return a.desktopArtwork(gtx, *facts.art, 112, 0)
+						return a.cardPicture(gtx, *facts.art, gtx.Constraints.Max)
 					}),
 				)
 			}),

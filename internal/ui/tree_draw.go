@@ -252,7 +252,7 @@ func (a *App) treeRow(gtx layout.Context, click *kit.Click, line animatedNavRow,
 	row := line.nav
 	if !engraved() {
 		return a.navRow(gtx, click, navRowSpec{
-			id: row.id, title: row.title, count: choose(row.heading, "", row.trailing), creator: row.creator, compact: compact, selected: row.selected,
+			id: row.id, title: row.title, count: choose(row.heading, "", row.trailing), compact: compact, selected: row.selected,
 			leaf: row.depth > 0, folds: row.heading, dot: row.dot, turn: line.expandProgress, marked: true,
 		})
 	}
@@ -340,9 +340,6 @@ func (a *App) treeRow(gtx layout.Context, click *kit.Click, line animatedNavRow,
 		}
 		if row.depth > 0 {
 			x := left + gtx.Dp(8) + lean
-			if row.creator != "" {
-				x += place(x, end-x, func(gtx layout.Context) layout.Dimensions { return a.creatorAvatar(gtx, row.creator, 18) }) + gtx.Dp(8)
-			}
 			name := label(a.theme, 13, row.title, ink)
 			if row.selected {
 				name = mediumLabel(a.theme, 13, row.title, ink)

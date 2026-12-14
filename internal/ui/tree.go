@@ -11,13 +11,12 @@ import (
 
 type treeFolder struct {
 	id, numeral, title, gloss string
-	rows                      []treeRowSpec // none for Discover, which is a page itself
+	rows                      []treeRowSpec // none for a folder that is a page itself
 }
 
 type treeRowSpec struct {
 	id, view, title  string
 	source, category string // for the rows that open viewBrowse
-	creator          string // for the rows that open a creator's page
 	count            int    // -1 hides it
 	lit              bool   // the count asks for something
 }
@@ -42,12 +41,7 @@ func (a *App) tree() []treeFolder {
 		}
 	}
 	if a.viewEnabled(viewCreators) {
-		var rows []treeRowSpec
-		for _, p := range a.creatorProfiles() {
-			rows = append(rows, treeRowSpec{id: "creator:" + creatorKey(p.name), view: viewCreators, title: p.name, creator: p.name, count: p.items()})
-		}
-		rows = append(rows, treeRowSpec{id: "creators:all", view: viewCreators, title: "All creators", count: len(rows)})
-		add("creators", "01", "Creators", "作者", rows)
+		folders = append(folders, treeFolder{id: viewCreators, numeral: "01", title: "Creators", gloss: "作者"})
 	}
 	if choices.Customisations {
 		add("shells", "02", "Shells", "外殻", a.categoryRows(shellCategories))
@@ -61,6 +55,9 @@ func (a *App) tree() []treeFolder {
 		}
 	}
 	app(choices.Apps, "apps", "Ryoku apps", "nix-flake", "All")
+	if n := len(a.curatedApps(communityApps)); n > 0 {
+		apps = append(apps, treeRowSpec{id: viewDevApps, view: viewDevApps, title: "By Ryoku devs", count: n})
+	}
 	app(choices.Nix, "nix", "Nixpkgs", "nix-profile", "All")
 	app(choices.Flatpak, "flatpak", "Flatpak", "flatpak", "All")
 	// Ryoku's own apps have no such categories, so these wait for a big source
@@ -81,6 +78,10 @@ func (a *App) tree() []treeFolder {
 	if a.viewEnabled(viewUpdates) {
 		updates := a.visibleInstalledCount(true) + len(a.desktopUpdates())
 		library = append(library, treeRowSpec{id: viewUpdates, view: viewUpdates, title: "Updates", count: orHidden(updates), lit: updates > 0})
+	}
+	if len(a.jobs) > 0 {
+		busy := a.activeJobs()
+		library = append(library, treeRowSpec{id: viewDownloads, view: viewDownloads, title: "Downloads", count: orHidden(busy), lit: busy > 0})
 	}
 	add("library", "06", "Library", "書庫", library)
 	return folders
@@ -146,8 +147,8 @@ func (a *App) countEntries() {
 	}
 }
 
-// openRow is the tree's row for the page on show. Discover has no row but is in
-// the tree; Settings and the page of everything are not.
+// openRow is the tree's row for the page on show. Discover and Creators have no
+// row but are in the tree; Settings and the page of everything are not.
 func (a *App) openRow() (treeFolder, treeRowSpec, bool) { return a.openRowOf(a.tree()) }
 
 func (a *App) openRowOf(folders []treeFolder) (treeFolder, treeRowSpec, bool) {
@@ -169,8 +170,6 @@ func (a *App) showsRow(r treeRowSpec) bool {
 	case viewBrowse:
 		// a source's row stays chosen while its categories are looked through
 		return a.view == viewBrowse && a.source == r.source && (r.source != sourceAll || a.category == r.category)
-	case viewCreators:
-		return a.view == viewCreators && creatorKey(r.creator) == a.creatorSelected
 	}
 	return a.view == r.view || r.id == viewInstalled && (a.view == viewInstalled || a.view == desktopPrefix+"installed")
 }
@@ -186,10 +185,6 @@ func (a *App) installedPage() string {
 }
 
 func (a *App) openTreeRow(r treeRowSpec) {
-	if r.creator != "" {
-		a.openCreator(r.creator)
-		return
-	}
 	a.navigate(r.view)
 	if r.view == viewBrowse {
 		a.source, a.category = r.source, r.category
@@ -220,7 +215,6 @@ type marketNav struct {
 	selected                            bool // the page on show, or the shut folder that holds it
 	holds                               bool // a folder, or a row of the folder, that holds the page
 	lit, dot, last                      bool
-	creator                             string
 	row                                 treeRowSpec
 }
 
@@ -247,9 +241,6 @@ func (a *App) treeLines(rail bool, progress func(id string, open bool) float32) 
 		head := marketNav{id: f.id, title: f.title, numeral: f.numeral, gloss: f.gloss, heading: true, expanded: open, holds: holds, selected: holds && !open}
 		if !open {
 			head.trailing = fmt.Sprint(len(f.rows))
-			if f.id == "creators" {
-				head.trailing = fmt.Sprint(len(f.rows) - 1)
-			}
 			for _, r := range f.rows {
 				if r.lit {
 					head.dot, head.trailing = true, ""
@@ -261,7 +252,7 @@ func (a *App) treeLines(rail bool, progress func(id string, open bool) float32) 
 			continue
 		}
 		for i, r := range f.rows {
-			line := marketNav{id: r.id, title: r.title, depth: 1, selected: open && holds && r.id == openRow.id, holds: holds, lit: r.lit, last: i == len(f.rows)-1, creator: r.creator, row: r}
+			line := marketNav{id: r.id, title: r.title, depth: 1, selected: open && holds && r.id == openRow.id, holds: holds, lit: r.lit, last: i == len(f.rows)-1, row: r}
 			if r.count >= 0 {
 				line.trailing = fmt.Sprint(r.count)
 			}

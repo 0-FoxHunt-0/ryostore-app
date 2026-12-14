@@ -24,6 +24,8 @@ func (a *App) viewEnabled(view string) bool {
 	switch {
 	case view == viewDiscover:
 		return a.marketplaceEnabled()
+	case view == viewDevApps:
+		return len(a.curatedApps(communityApps)) > 0
 	case view == viewBrowse || view == viewInstalled:
 		return a.softwareEnabled()
 	case view == viewUpdates:
@@ -99,7 +101,6 @@ func (a *App) saveSourceChoices(next state.SourceChoices) bool {
 	a.promoIndex, a.promoFrom = 0, 0
 	a.promoDeadline, a.promoStart = time.Time{}, time.Time{}
 	a.variantSelection = nil
-	a.pending = nil
 	a.sourcesOpen = false
 	a.selectedID, a.desktopSelected, a.creatorSelected = "", "", ""
 	a.navigationList.Position = layout.Position{}

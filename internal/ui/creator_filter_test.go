@@ -34,14 +34,14 @@ func TestACreatorsItemsByKind(t *testing.T) {
 
 	w := newStoreWindow(a, image.Pt(1280, 2400))
 	said := w.labels()
-	if !strings.Contains(said, "Everything (22)") || !strings.Contains(said, "RyoManager") {
+	if !strings.Contains(said, "Everything") || !strings.Contains(said, "Tendril") {
 		t.Error("the page does not begin with everything")
 	}
 	w.click(t, "Show all 14")
 	if a.creatorFilter != "fastfetch" {
 		t.Fatalf("shows %q", a.creatorFilter)
 	}
-	if said := w.labels(); strings.Contains(said, "RyoManager") || !strings.Contains(said, "Show 2 more") {
+	if said := w.labels(); strings.Contains(said, "Tendril") || !strings.Contains(said, "Show 2 more") {
 		t.Error("the page shows other kinds, or all at once")
 	}
 	w.click(t, "Show 2 more")

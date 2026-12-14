@@ -37,7 +37,7 @@ func (a *App) promotions() []promotion {
 		}
 	}
 	if a.sourceChoices().Apps {
-		for _, item := range a.curatedApps([]string{"ryoku:ryotunes", "ryoku:ryomanager"}) {
+		for _, item := range a.curatedApps(append([]string{"ryoku:ryotunes"}, communityApps...)) {
 			out = append(out, promotion{title: item.Name, description: item.Summary, action: "View application", id: item.ID, app: &item})
 		}
 	}
@@ -66,9 +66,16 @@ func (a *App) selectPromo(index, n int, now time.Time) {
 	}
 }
 
+// promotionArtWidth leaves the words their own side of a wide banner, so that the
+// picture beside them is not blown up to the banner's width.
+func promotionArtWidth(size image.Point) int {
+	return min(size.X, max(size.Y*16/9, size.X*62/100))
+}
+
 func (a *App) promotionArt(gtx layout.Context, p promotion) layout.Dimensions {
 	size := gtx.Constraints.Max
 	gtx.Constraints = layout.Exact(size)
+	fill(gtx, colors.surface2)
 	artID := p.id
 	if p.desktop != nil {
 		artID = desktopArtworkID(*p.desktop)
@@ -80,9 +87,11 @@ func (a *App) promotionArt(gtx layout.Context, p promotion) layout.Dimensions {
 		a.loadLocalPreview(p.id)
 	}
 	if art, ok := a.screenshot(artID, 0); ok {
-		return widget.Image{Src: art, Fit: widget.Cover, Position: layout.Center}.Layout(gtx)
+		width := promotionArtWidth(size)
+		defer op.Offset(image.Pt(size.X-width, 0)).Push(gtx.Ops).Pop()
+		gtx.Constraints = layout.Exact(image.Pt(width, size.Y))
+		widget.Image{Src: art, Fit: widget.Cover, Position: layout.Center}.Layout(gtx)
 	}
-	fill(gtx, colors.surface2)
 	return layout.Dimensions{Size: size}
 }
 
@@ -300,7 +309,9 @@ func (a *App) renderPromotionalBanner(gtx layout.Context, items []promotion, gro
 		}
 		func() { defer paint.PushOpacity(gtx.Ops, fade).Pop(); paintArt(p) }()
 		base := blendColor(colors.surface2, colors.accent, 0.14)
-		featherScrim(gtx, size, base, 0.20, 1.0, false)
+		bare := float64(size.X-promotionArtWidth(size)) / float64(size.X)
+		words := max(0.40, bare)
+		featherScrim(gtx, size, base, words, min(1, words+0.45), false)
 		featherScrim(gtx, size, withAlpha(colors.bg, 110), 0, 0.95, true)
 		textWidth := min(size.X-gtx.Dp(42), max(gtx.Dp(270), size.X*52/100))
 		textGTX := gtx
@@ -346,33 +357,7 @@ func (a *App) renderPromotionalBanner(gtx layout.Context, items []promotion, gro
 	})
 }
 
+const viewDevApps = "dev-apps"
+
 // communityApps are independent projects by people who work on Ryoku.
 var communityApps = []string{"community:tendril", "community:valen"}
-
-func (a *App) communityPromotions() []promotion {
-	if a.view != viewBrowse || a.source != "nix-flake" || !a.sourceChoices().Apps {
-		return nil
-	}
-	if a.category != "" && a.category != "All" && a.category != "Ryoku" {
-		return nil
-	}
-	var items []promotion
-	for _, app := range a.curatedApps(communityApps) {
-		items = append(items, promotion{title: app.Name, description: app.Summary, action: "View application", id: app.ID, app: &app})
-	}
-	return items
-}
-
-func (a *App) communityFooter(gtx layout.Context, items []promotion) layout.Dimensions {
-	return layout.Inset{Top: 24, Bottom: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(heading(a.theme, 22, "Made by Ryoku devs", colors.bright).Layout),
-			layout.Rigid(layout.Spacer{Height: 6}.Layout),
-			layout.Rigid(label(a.theme, 13, "Independent projects from the people behind Ryoku.", colors.subtle).Layout),
-			layout.Rigid(layout.Spacer{Height: 14}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return a.renderPromotionalBanner(gtx, items, "community", true)
-			}),
-		)
-	})
-}

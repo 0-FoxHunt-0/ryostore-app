@@ -90,6 +90,9 @@ func (a *App) currentSheetMeta() sheetPageMeta {
 			meta.gloss = desktopCategoryGloss(strings.TrimPrefix(a.view, desktopPrefix))
 		}
 	}
+	if a.view == viewCreators && a.creatorSelected != "" {
+		meta.where += " / " + a.creatorName
+	}
 	if a.desktopSelected != "" {
 		for _, e := range a.desktopEntries {
 			if e.ID() == a.desktopSelected {
@@ -123,7 +126,7 @@ func (a *App) sheetScrollProgress() float32 {
 		pos = a.creatorList.Position
 	case a.view == viewDiscover:
 		pos = a.storefrontList.Position
-	case a.view == viewBrowse || a.view == viewInstalled || a.view == viewUpdates:
+	case a.view == viewBrowse || a.view == viewInstalled || a.view == viewUpdates || a.view == viewDownloads || a.view == viewDevApps:
 		pos = a.list.Position
 	default:
 		return -1
@@ -211,9 +214,6 @@ func (a *App) footerStatus() (string, color.NRGBA) {
 	}
 	if a.scanBusy {
 		return "Checking installed applications", colors.subtle
-	}
-	if a.busy {
-		return "Working", colors.subtle
 	}
 	if a.statusBad && a.status != "" {
 		return a.status, colors.bad

@@ -67,9 +67,6 @@ func TestEveryPageSaysWhatItHolds(t *testing.T) {
 	seen := map[string]string{}
 	for _, f := range a.tree() {
 		for _, r := range f.rows {
-			if r.creator != "" {
-				continue
-			}
 			s := pageSentence(r.view, r.source, r.category)
 			if s == "" {
 				t.Errorf("%s says nothing", r.id)
@@ -129,7 +126,6 @@ func TestEscapeShutsAMenu(t *testing.T) {
 		{"order", func(a *App) *kit.Picker { a.navigate(desktopPrefix + "subshells"); return &a.orderPicker }},
 		{"maker", func(a *App) *kit.Picker { a.navigate(desktopPrefix + "subshells"); return &a.makerPicker }},
 		{"category", func(a *App) *kit.Picker { a.navigate(viewBrowse); return &a.categoryPicker }},
-		{"creator", func(a *App) *kit.Picker { a.openCreator("aethctl"); return &a.creatorPicker }},
 	} {
 		a := treeFixture(t)
 		p := tc.open(a)

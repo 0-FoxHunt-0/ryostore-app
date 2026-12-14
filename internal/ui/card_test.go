@@ -94,8 +94,10 @@ func TestTheCardHasThreeTargets(t *testing.T) {
 	}
 	open()
 	w.click(t, "Get")
-	if a.desktopSelected != "glasspane:" || a.desktopJob != "" {
-		t.Errorf("the button opened %q and started %q", a.desktopSelected, a.desktopJob)
+	if j := a.jobFor("glasspane:"); a.desktopSelected != "" || j == nil || j.verb != "install" {
+		t.Errorf("the button opened %q and started %+v", a.desktopSelected, j)
+	} else {
+		a.settle(t, j)
 	}
 	// iris names its author, who has no page here
 	a.navigate(viewDiscover)
@@ -126,9 +128,12 @@ func TestDesktopUpdatesAreListed(t *testing.T) {
 	a.view = viewUpdates
 	w := newStoreWindow(a, image.Pt(1280, 820))
 	w.click(t, "Update")
-	if a.desktopSelected != "glasspane:" {
-		t.Fatalf("the update opened %q", a.desktopSelected)
+	if j := a.jobFor("glasspane:"); j == nil || j.verb != "update" {
+		t.Fatalf("the update started %+v", j)
+	} else {
+		a.settle(t, j)
 	}
+	a.desktopReceipts = []desktopcatalog.Receipt{{Category: "subshells", ID: "glasspane", Version: "0.0.1"}}
 	if !a.saveSourceChoices(state.SourceChoices{Customisations: true}) {
 		t.Fatal(a.status)
 	}

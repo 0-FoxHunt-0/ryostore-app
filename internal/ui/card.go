@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"image/color"
 	"slices"
 	"strings"
@@ -10,10 +11,10 @@ import (
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/unit"
 
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 type cardAction int
@@ -64,12 +65,22 @@ func (a *App) partOf(e desktopcatalog.Entry) string {
 	return e.Release.Name
 }
 
+// cardButton gets, updates or only says that the item is here.
+func (a *App) cardButton(plaque *kit.Plaque, action cardAction) marketButton {
+	return marketButton{theme: a.theme, plaque: plaque, text: action.String(), primary: action == cardUpdate, quiet: action == cardInstalled, small: true, Inset: layout.Inset{Top: 6, Bottom: 6, Left: 12, Right: 12}}
+}
+
 // desktopTile is the card of a desktop item. Its picture, its maker and its
-// button are three targets side by side, and none of them installs anything.
+// button are three targets side by side.
 func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dimensions {
 	click, get := a.desktopClickable(e.ID()), a.desktopPlaque("card:"+e.ID())
-	if click.Clicked(gtx) || get.Clicked(gtx) {
+	action := a.cardAction(e)
+	pressed := get.Clicked(gtx)
+	if click.Clicked(gtx) || pressed && (action == cardInstalled || e.Release.DownloadPaused) {
 		a.openDesktopEntry(e, gtx.Now)
+		gtx.Execute(op.InvalidateCmd{})
+	} else if pressed {
+		a.getDesktop(e)
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	border := mediaBorder()
@@ -86,7 +97,7 @@ func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 						pointer.CursorPointer.Add(gtx.Ops)
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								return a.desktopArtwork(gtx, a.pictured(e), unit.Dp(float32(gtx.Constraints.Max.X)/max(gtx.Metric.PxPerDp, 1)*0.5625), 0)
+								return a.cardPicture(gtx, e, image.Pt(gtx.Constraints.Max.X, gtx.Constraints.Max.X*9/16))
 							}),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								return layout.Inset{Top: 12, Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -104,14 +115,27 @@ func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Top: 8, Bottom: 10, Left: 12, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						action := a.cardAction(e)
-						button := marketButton{theme: a.theme, plaque: get, text: action.String(), primary: action == cardUpdate, quiet: action == cardInstalled, small: true, Inset: layout.Inset{Top: 6, Bottom: 6, Left: 12, Right: 12}}
 						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-								return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.makerLine(gtx, "card:"+e.ID(), e, colors.subtle) })
+								return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.makerLine(gtx, "card:"+e.ID(), e, colors.subtle) }),
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+											if !a.teamItem(e) {
+												return layout.Dimensions{}
+											}
+											return layout.Inset{Left: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.teamBadge(gtx, true) })
+										}),
+									)
+								})
 							}),
 							layout.Rigid(layout.Spacer{Width: 8}.Layout),
-							layout.Rigid(button.Layout),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								if j := a.activeJob(e.ID()); j != nil {
+									return a.jobMark(gtx, j, 92)
+								}
+								return a.cardButton(get, action).Layout(gtx)
+							}),
 						)
 					})
 				}),
@@ -129,6 +153,10 @@ func (a *App) makerLine(gtx layout.Context, id string, e desktopcatalog.Entry, i
 		l.MaxLines = 1
 		return l.Layout(gtx)
 	}
+	return a.makerLink(gtx, id, name, ink)
+}
+
+func (a *App) makerLink(gtx layout.Context, id, name string, ink color.NRGBA) layout.Dimensions {
 	click := a.desktopClickable("maker:" + id)
 	if click.Clicked(gtx) {
 		a.openCreator(name)
@@ -163,6 +191,9 @@ func (a *App) tileRow(gtx layout.Context, entries []desktopcatalog.Entry, cols, 
 
 // tileColumns is how many cards stand side by side.
 func tileColumns(gtx layout.Context) int {
+	if gtx.Constraints.Max.X >= gtx.Dp(1400) {
+		return 4
+	}
 	return max(1, min(3, gtx.Constraints.Max.X/gtx.Dp(270)))
 }
 

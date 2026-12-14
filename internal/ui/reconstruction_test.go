@@ -10,7 +10,6 @@ import (
 	"gioui.org/op/paint"
 	"github.com/Ryoku-dev/ryostore-app/internal/catalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
-	"github.com/Ryoku-dev/ryostore-app/internal/provider"
 	"github.com/Ryoku-dev/ryostore-app/internal/service"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -111,9 +110,6 @@ func TestDeclarativePreferenceSelectsGuidanceWithoutAHelper(t *testing.T) {
 	if selected < 0 || item.Variants[model.DistroNixOS][selected].Kind != model.ProviderNixConfig {
 		t.Fatal("declarative preference was ignored")
 	}
-	if a.pending != nil {
-		t.Fatal("selecting a preference must not create a transaction")
-	}
 }
 
 func TestCarouselWrapAndReducedMotion(t *testing.T) {
@@ -170,16 +166,15 @@ func TestMethodSelectionUpdatesBeforeDetailLayout(t *testing.T) {
 	item := model.Application{ID: "test", Variants: map[model.Distro][]model.Variant{model.DistroNixOS: {
 		{Kind: model.ProviderNixConfig, Package: "first"}, {Kind: model.ProviderNixConfig, Package: "second"},
 	}}}
-	a.pending = &provider.Plan{AppID: item.ID}
 	a.showConfig = true
 	var ops op.Ops
 	gtx := layout.Context{Ops: &ops}
 	a.methodControl(item, 1).Click()
 	a.updateMethodSelection(gtx, item)
-	if a.variantSelection[item.ID] != 1 || a.pending != nil || a.showConfig {
+	if a.variantSelection[item.ID] != 1 || a.showConfig {
 		t.Fatal("selection and action state were not updated in the input frame")
 	}
-	a.busy = true
+	a.jobs = []*job{{key: item.ID, state: jobRunning}}
 	a.methodControl(item, 0).Click()
 	a.updateMethodSelection(gtx, item)
 	if a.variantSelection[item.ID] != 1 {
@@ -194,8 +189,8 @@ func TestHyperionAppsOnNativeHostWithExistingNixChoice(t *testing.T) {
 	a.state.Data.Sources = &state.SourceChoices{Nix: true}
 	a.source = "nix-flake"
 	a.ensureDiscoverCache()
-	if len(a.discoverApps) != 8 {
-		t.Fatalf("expected eight Hyperion apps, got %d", len(a.discoverApps))
+	if len(a.discoverApps) != 3 {
+		t.Fatalf("expected three Hyperion apps, got %d", len(a.discoverApps))
 	}
 	if !a.sourceChoices().Apps {
 		t.Fatal("previous native Nix selection did not enable the official catalogue")

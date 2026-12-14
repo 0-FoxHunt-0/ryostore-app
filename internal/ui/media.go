@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -38,7 +39,7 @@ type imageResult struct {
 //go:embed assets/*.png assets/community/*.png assets/community/*.jpg
 var officialIcons embed.FS
 
-var mediaSlots = make(chan struct{}, 4)
+var mediaSlots = make(chan struct{}, 6)
 var localMediaSlots = make(chan struct{}, 4)
 var metadataSlots = make(chan struct{}, 4)
 
@@ -134,6 +135,9 @@ func (a *App) loadImageAsset(appID, asset string, index int, urls []string) {
 }
 
 func (a *App) loadImageAssetWithLocal(appID, asset string, index int, urls []string, local func() (paint.ImageOp, bool)) {
+	if a.win == nil {
+		return
+	}
 	key := imageAssetKey(appID, asset, index)
 	a.mu.Lock()
 	cached := false
@@ -160,20 +164,14 @@ func (a *App) loadImageAssetWithLocal(appID, asset string, index int, urls []str
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
-		defer cancel()
 		slots := mediaSlots
 		if local != nil && len(urls) == 0 {
 			slots = localMediaSlots
 		}
-		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
-		case <-ctx.Done():
-			a.imageCh <- imageResult{appID: appID, asset: asset, index: index, ok: false}
-			a.win.Invalidate()
-			return
-		}
+		slots <- struct{}{}
+		defer func() { <-slots }()
+		ctx, cancel := context.WithTimeout(context.Background(), 18*time.Second)
+		defer cancel()
 		if local != nil {
 			if op, ok := local(); ok {
 				a.imageCh <- imageResult{appID: appID, asset: asset, index: index, op: op, ok: true}
@@ -182,7 +180,7 @@ func (a *App) loadImageAssetWithLocal(appID, asset string, index int, urls []str
 			}
 		}
 		for _, rawURL := range urls {
-			op, ok := fetchImage(ctx, rawURL)
+			op, ok := fetchImage(ctx, rawURL, pictureWidth(appID))
 			if ok {
 				a.imageCh <- imageResult{appID: appID, asset: asset, index: index, op: op, ok: true}
 				a.win.Invalidate()
@@ -298,8 +296,8 @@ func localFlatpakIcon(appID string) (paint.ImageOp, bool) {
 	return paint.ImageOp{}, false
 }
 
-func fetchImage(ctx context.Context, rawURL string) (paint.ImageOp, bool) {
-	if op, ok := cachedImage(rawURL); ok {
+func fetchImage(ctx context.Context, rawURL string, width int) (paint.ImageOp, bool) {
+	if op, ok := cachedImage(rawURL, width); ok {
 		return op, true
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
@@ -321,31 +319,43 @@ func fetchImage(ctx context.Context, rawURL string) (paint.ImageOp, bool) {
 	if err != nil || len(data) == 0 {
 		return paint.ImageOp{}, false
 	}
-	op, ok := decodeArtwork(data)
+	op, ok := decodePicture(data, width)
 	if ok {
 		writeImageCache(rawURL, data)
 	}
 	return op, ok
 }
 
-func cachedImage(rawURL string) (paint.ImageOp, bool) {
+func cachedImage(rawURL string, width int) (paint.ImageOp, bool) {
 	data, err := os.ReadFile(imageCachePath(rawURL))
 	if err != nil {
 		return paint.ImageOp{}, false
 	}
-	return decodeArtwork(data)
+	return decodePicture(data, width)
 }
 
-func decodeArtwork(data []byte) (paint.ImageOp, bool) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 32_000_000/cfg.Height {
-		return paint.ImageOp{}, false
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+// keptPictures is how much the pictures on disk may take.
+const keptPictures = 300 << 20
+
+// trimPictures deletes the pictures fetched longest ago until the rest fit.
+func trimPictures(dir string, limit int64) {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return paint.ImageOp{}, false
+		return
 	}
-	return paint.NewImageOp(img), true
+	var files []os.FileInfo
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() && filepath.Ext(e.Name()) == ".img" {
+			files = append(files, info)
+		}
+	}
+	slices.SortFunc(files, func(x, y os.FileInfo) int { return y.ModTime().Compare(x.ModTime()) })
+	var total int64
+	for _, info := range files {
+		if total += info.Size(); total > limit {
+			_ = os.Remove(filepath.Join(dir, info.Name()))
+		}
+	}
 }
 
 func writeImageCache(rawURL string, data []byte) {
@@ -434,6 +444,6 @@ func (a *App) loadDesktopArtwork(id string, index int, rel string, entry desktop
 		if err != nil || len(data) >= 16<<20 {
 			return paint.ImageOp{}, false
 		}
-		return decodeArtwork(data)
+		return decodePicture(data, pictureWidth(id))
 	})
 }

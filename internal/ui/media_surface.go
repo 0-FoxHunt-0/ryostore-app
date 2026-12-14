@@ -141,10 +141,12 @@ func featherImage(key featherKey) paint.ImageOp {
 	return result
 }
 
+// featherScrim draws its texture pixel for pixel before stretching it: rounded to
+// a screen scale first, a texture two wide leaves a strip uncovered.
 func featherScrim(gtx layout.Context, size image.Point, ink color.NRGBA, start, end float64, vertical bool) {
 	if size.X <= 0 || size.Y <= 0 || start >= end {
 		return
 	}
 	gtx.Constraints = layout.Exact(size)
-	widget.Image{Src: featherImage(featherKey{ink, start, end, vertical}), Fit: widget.Fill}.Layout(gtx)
+	widget.Image{Src: featherImage(featherKey{ink, start, end, vertical}), Fit: widget.Fill, Scale: 1 / max(gtx.Metric.PxPerDp, 0.01)}.Layout(gtx)
 }

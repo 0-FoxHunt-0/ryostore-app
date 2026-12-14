@@ -14,7 +14,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 
-	"github.com/Ryoku-dev/ryostore-app/internal/catalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 )
@@ -67,7 +66,7 @@ func (a *App) followSearch() {
 	a.searchList.Position = layout.Position{}
 	a.searchOpen = [3]bool{}
 	if strings.TrimSpace(a.lastQuery) != "" {
-		a.selectedID, a.desktopSelected, a.pending = "", "", nil
+		a.selectedID, a.desktopSelected = "", ""
 	}
 }
 
@@ -140,7 +139,7 @@ func (a *App) searchApps(q string) []model.Application {
 	}
 	var out []model.Application
 	if a.sourceChoices().Apps {
-		for _, item := range append(catalog.RyokuApplications(), a.curatedApps(communityApps)...) {
+		for _, item := range append(a.officialShowcaseApps(), a.curatedApps(communityApps)...) {
 			if strings.Contains(item.SearchText(), q) {
 				out = append(out, item)
 			}

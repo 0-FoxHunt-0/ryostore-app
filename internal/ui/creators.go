@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
-	"image/color"
 	"slices"
 	"sort"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
@@ -151,7 +149,11 @@ func creatorDirectory(entries []desktopcatalog.Entry, apps []model.Application) 
 		}
 	}
 	for _, app := range apps {
-		if credit, ok := submissionFor(app.ID); ok {
+		credit, ok := submissionFor(app.ID)
+		if app.Ecosystem != nil && app.Ecosystem.Independent {
+			credit.Login, ok = app.Developer, true
+		}
+		if ok {
 			p := get(credit.Login)
 			p.apps = append(p.apps, app)
 		}
@@ -178,7 +180,7 @@ func (a *App) creatorProfiles() []creatorProfile {
 		entries = a.desktopEntries
 	}
 	if a.catalog != nil {
-		apps = a.officialShowcaseApps()
+		apps = append(a.officialShowcaseApps(), a.curatedApps(communityApps)...)
 	}
 	return creatorDirectory(entries, apps)
 }
@@ -192,57 +194,6 @@ func (a *App) openCreator(name string) {
 	if a.win != nil {
 		a.win.Invalidate()
 	}
-}
-
-func (a *App) creatorLink(gtx layout.Context, id, name string, ink color.NRGBA) layout.Dimensions {
-	click := a.desktopClickable("creator-link:" + id + ":" + creatorKey(name))
-	if click.Clicked(gtx) {
-		a.openCreator(name)
-		gtx.Execute(op.InvalidateCmd{})
-	}
-	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		semantic.LabelOp("View submissions by " + name).Add(gtx.Ops)
-		pointer.CursorPointer.Add(gtx.Ops)
-		fg := ink
-		if lit(gtx, click) {
-			fg = colors.accent
-		}
-		l := monoLabel(a.theme, 12, name, fg)
-		l.MaxLines = 1
-		d := l.Layout(gtx)
-		if d.Size.X > 0 && d.Size.Y > 1 {
-			paint.FillShape(gtx.Ops, withAlpha(fg, 180), clip.Rect(image.Rect(0, d.Size.Y-1, d.Size.X, d.Size.Y)).Op())
-		}
-		return d
-	})
-}
-
-func (a *App) heroAttribution(gtx layout.Context, id, author, version string, ink color.NRGBA) layout.Dimensions {
-	credit, ok := submissionFor(id)
-	if !ok {
-		text := author
-		if strings.HasPrefix(id, "desktop:") || strings.HasPrefix(id, "fastfetch:") || strings.HasPrefix(id, "ryoku:") {
-			text = "Imported catalogue"
-		}
-		if version != "" {
-			if text != "" {
-				text += "  ·  "
-			}
-			text += version
-		}
-		l := monoLabel(a.theme, 12, text, ink)
-		l.MaxLines = 1
-		return l.Layout(gtx)
-	}
-	if version != "" {
-		version = "  ·  " + version
-	}
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return a.creatorLink(gtx, id, credit.Login, ink)
-		}),
-		layout.Rigid(monoLabel(a.theme, 12, version, ink).Layout),
-	)
 }
 
 // featuredCreator takes turns among those with three desktop items or more, one
@@ -276,20 +227,83 @@ const makeGuide = "https://ryoku.dev/develop"
 func (a *App) creatorSections(now time.Time) []discoverSection {
 	profiles := a.creatorProfiles()
 	var out []discoverSection
-	var shown []desktopcatalog.Entry
-	if p, ok := featuredCreator(profiles, now); ok {
-		shown = highlighted(p)
-		out = append(out, discoverSection{id: "highlight", build: func(gtx layout.Context) layout.Dimensions { return a.creatorHighlight(gtx, p) }})
-	}
 	if len(profiles) > 0 {
-		out = append(out, discoverSection{id: "everyone", title: "Everyone", build: func(gtx layout.Context) layout.Dimensions {
-			return cellGrid(gtx, tileColumns(gtx), len(profiles), func(gtx layout.Context, i int) layout.Dimensions { return a.creatorLine(gtx, profiles[i]) })
+		out = append(out, discoverSection{id: "everyone", build: func(gtx layout.Context) layout.Dimensions {
+			return cellGrid(gtx, creatorColumns(gtx), len(profiles), func(gtx layout.Context, i int) layout.Dimensions { return a.creatorCard(gtx, profiles[i]) })
 		}})
 	}
-	if fresh := a.newest(shown); len(fresh) > 0 {
-		out = append(out, discoverSection{id: "new", title: "New from creators", build: a.cards(fresh)})
+	if p, ok := featuredCreator(profiles, now); ok {
+		out = append(out, discoverSection{id: "highlight", build: func(gtx layout.Context) layout.Dimensions { return a.creatorHighlight(gtx, p) }})
 	}
 	return append(out, discoverSection{id: "make", build: a.makeStrip})
+}
+
+// creatorColumns keeps a creator's box near the size of their picture.
+func creatorColumns(gtx layout.Context) int {
+	return max(2, min(6, gtx.Constraints.Max.X/gtx.Dp(205)))
+}
+
+// creatorCard is one creator as a box: the picture filling its face, the name
+// and what they make beneath, and one deep cut on the foot corner in Lithic.
+func (a *App) creatorCard(gtx layout.Context, p creatorProfile) layout.Dimensions {
+	key := creatorKey(p.name)
+	click, open, github := a.desktopClickable("creator-directory:"+key), a.desktopPlaque("creator-open:"+key), a.desktopPlaque("creator-github:"+key)
+	if click.Clicked(gtx) || open.Clicked(gtx) {
+		a.openCreator(p.name)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if github.Clicked(gtx) {
+		openLink(creatorGitHubURL(p.name))
+	}
+	border := choose(lit(gtx, click) || lit(gtx, &open.Click), colors.accent, withAlpha(colors.line, 160))
+	gtx.Constraints.Min.Y = 0
+	return a.hoverLift(gtx, "creator:"+key, click, func(gtx layout.Context) layout.Dimensions {
+		return cardSurface(gtx, colors.surface, border, 8, 8, 24, 8, func(gtx layout.Context) layout.Dimensions {
+			return layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				face := gtx.Constraints.Max.X
+				name, made, craft := heading(a.theme, 16, p.name, colors.bright), monoLabel(a.theme, 11, plural(p.items(), "item"), colors.subtle), label(a.theme, 12, a.craft(p), colors.subtle)
+				name.MaxLines, made.MaxLines, craft.MaxLines = 1, 1, 1
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							semantic.LabelOp("View submissions by " + p.name).Add(gtx.Ops)
+							pointer.CursorPointer.Add(gtx.Ops)
+							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									gtx.Constraints = layout.Exact(image.Pt(face, face))
+									return a.creatorAvatar(gtx, p.name, unit.Dp(float32(face)/max(gtx.Metric.PxPerDp, 0.01)))
+								}),
+								layout.Rigid(layout.Spacer{Height: 12}.Layout),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+										layout.Flexed(1, name.Layout),
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+											if !a.onTeam(p.name) {
+												return layout.Dimensions{}
+											}
+											return layout.Inset{Left: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.teamBadge(gtx, true) })
+										}),
+									)
+								}),
+								layout.Rigid(layout.Spacer{Height: 4}.Layout),
+								layout.Rigid(made.Layout),
+								layout.Rigid(layout.Spacer{Height: 3}.Layout),
+								layout.Rigid(craft.Layout),
+							)
+						})
+					}),
+					layout.Rigid(layout.Spacer{Height: 12}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Flexed(1, small(a.theme, open, "View", false)),
+							layout.Rigid(layout.Spacer{Width: 8}.Layout),
+							layout.Rigid(small(a.theme, github, "GitHub", false)),
+						)
+					}),
+				)
+			})
+		})
+	})
 }
 
 func (a *App) creatorPage(gtx layout.Context) layout.Dimensions {

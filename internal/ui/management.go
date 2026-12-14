@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
@@ -50,6 +51,9 @@ func (a *App) management(gtx layout.Context, updatesOnly bool) layout.Dimensions
 			unique = append(unique, entry)
 		}
 	}
+	if updatesOnly && len(unique)+len(tiles) > 1 {
+		facts.controls = append([]layout.Widget{func(gtx layout.Context) layout.Dimensions { return a.updateAllButton(gtx, unique, tiles) }}, facts.controls...)
+	}
 	facts.count = plural(len(unique)+len(tiles), choose(updatesOnly, "update", "app"))
 	cols := tileColumns(gtx)
 	rows := (len(tiles) + cols - 1) / cols
@@ -62,6 +66,40 @@ func (a *App) management(gtx layout.Context, updatesOnly bool) layout.Dimensions
 			return a.managementRow(gtx, unique[index])
 		})
 	})
+}
+
+// updateAllButton lines up every update. Apps ask once, all together; what is
+// edited by hand in a Nix configuration stays in the list.
+func (a *App) updateAllButton(gtx layout.Context, apps []service.Installed, items []desktopcatalog.Entry) layout.Dimensions {
+	plaque := a.managementControl("updates", "all")
+	if plaque.Clicked(gtx) {
+		var plans []provider.Plan
+		var from []service.Installed
+		for _, entry := range apps {
+			if plan, err := a.service.Plan(entry.App, a.selected, entry.VariantIndex, provider.Update); err == nil && plan.Variant.Kind != model.ProviderNixConfig {
+				plans, from = append(plans, plan), append(from, entry)
+			}
+		}
+		all := func() {
+			for _, e := range items {
+				a.installDesktop(e)
+			}
+			for i, plan := range plans {
+				a.execute(from[i].App, plan)
+			}
+		}
+		if len(plans) == 0 {
+			all()
+		} else {
+			names := make([]string, len(from))
+			for i, entry := range from {
+				names[i] = entry.App.Name
+			}
+			a.ask(question{title: "Update everything?", body: "This also updates " + strings.Join(names, ", ") + ". An app that is open may need to be opened again.", action: "Update all", yes: all})
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	return button(a.theme, plaque, "Update all", true).Layout(gtx)
 }
 
 func (a *App) checkButton(gtx layout.Context) layout.Dimensions {
@@ -99,7 +137,7 @@ func (a *App) managementRow(gtx layout.Context, entry service.Installed) layout.
 		a.openDetail(item)
 	}
 	if remove.Clicked(gtx) {
-		a.prepareManagedAction(entry, provider.Remove)
+		a.manageApp(entry, provider.Remove)
 	}
 	var pendingUpdate *service.Installed
 	for _, u := range a.updates {
@@ -110,7 +148,7 @@ func (a *App) managementRow(gtx layout.Context, entry service.Installed) layout.
 		}
 	}
 	if update.Clicked(gtx) && pendingUpdate != nil {
-		a.prepareManagedAction(*pendingUpdate, provider.Update)
+		a.manageApp(*pendingUpdate, provider.Update)
 	}
 	command, canOpen := launchCommand(item, variant)
 	if open.Clicked(gtx) && canOpen {
@@ -131,6 +169,9 @@ func (a *App) managementRow(gtx layout.Context, entry service.Installed) layout.
 					)
 				}
 				controls := func(gtx layout.Context) layout.Dimensions {
+					if j := a.activeJob(item.ID); j != nil {
+						return a.jobMark(gtx, j, 180)
+					}
 					children := []layout.FlexChild{}
 					if canOpen {
 						children = append(children, layout.Rigid(small(a.theme, open, "Open", false)), layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout))
@@ -153,23 +194,18 @@ func (a *App) managementRow(gtx layout.Context, entry service.Installed) layout.
 	})
 }
 
-func (a *App) prepareManagedAction(entry service.Installed, op provider.Operation) {
-	a.openDetail(entry.App)
-	a.variantSelection[entry.App.ID] = entry.VariantIndex
+func (a *App) manageApp(entry service.Installed, op provider.Operation) {
 	variants := entry.App.Variants[a.selected]
 	if entry.VariantIndex < 0 || entry.VariantIndex >= len(variants) {
 		return
 	}
 	if variants[entry.VariantIndex].Kind == model.ProviderNixConfig {
+		a.openDetail(entry.App)
+		a.variantSelection[entry.App.ID] = entry.VariantIndex
 		a.showConfig = true
 		return
 	}
-	plan, err := a.service.Plan(entry.App, a.selected, entry.VariantIndex, op)
-	if err != nil {
-		a.status, a.statusBad = err.Error(), true
-		return
-	}
-	a.pending = &plan
+	a.changeApp(entry.App, entry.VariantIndex, op)
 }
 
 func launchCommand(item model.Application, variant model.Variant) ([]string, bool) {

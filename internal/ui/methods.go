@@ -127,9 +127,8 @@ func (a *App) methodControl(item model.Application, index int) *kit.Click {
 
 func (a *App) updateMethodSelection(gtx layout.Context, item model.Application) {
 	for index, variant := range item.Variants[a.selected] {
-		if a.methodControl(item, index).Clicked(gtx) && !a.busy && a.methodAvailable(variant) {
+		if a.methodControl(item, index).Clicked(gtx) && a.activeJob(item.ID) == nil && a.methodAvailable(variant) {
 			a.variantSelection[item.ID] = index
-			a.pending = nil
 			a.showConfig = false
 			gtx.Execute(op.InvalidateCmd{})
 		}
@@ -140,7 +139,7 @@ func (a *App) methodOption(gtx layout.Context, item model.Application, index int
 	variant := item.Variants[a.selected][index]
 	available := a.methodAvailable(variant)
 	click := a.methodControl(item, index)
-	if !available || a.busy {
+	if !available {
 		gtx = gtx.Disabled()
 	}
 	key := fmt.Sprintf("method:%s:%s:%d", item.ID, a.selected, index)

@@ -33,7 +33,7 @@ var navigationIcons = func() map[string]*widget.Icon {
 		viewDiscover: icons.ActionExplore, viewBrowse: icons.ActionViewModule, viewCreators: icons.SocialPeople,
 		"promo-play": icons.AVPlayArrow, "promo-pause": icons.AVPause,
 		"shells": icons.HardwareDesktopWindows, "look": icons.ImagePalette, "panels": icons.ActionViewQuilt, "apps": icons.NavigationApps, "library": icons.FileFolder,
-		desktopPrefix + "subshells": icons.HardwareDesktopWindows, desktopPrefix + "bar": icons.ActionViewDay, desktopPrefix + "colorscheme": icons.ImagePalette, desktopPrefix + "launcher": icons.NavigationApps, desktopPrefix + "desktopWidgets": icons.ActionDashboard, desktopPrefix + "dock": icons.HardwareDock, "software:apps": icons.ActionExtension, "software:flatpak": icons.FileCloudDownload,
+		desktopPrefix + "subshells": icons.HardwareDesktopWindows, desktopPrefix + "bar": icons.ActionViewDay, desktopPrefix + "colorscheme": icons.ImagePalette, desktopPrefix + "launcher": icons.NavigationApps, desktopPrefix + "desktopWidgets": icons.ActionDashboard, desktopPrefix + "dock": icons.HardwareDock, "software:apps": icons.ActionExtension, "software:flatpak": icons.FileCloudDownload, viewDownloads: icons.FileFileDownload, viewDevApps: icons.ActionCode,
 		desktopPrefix + "fastfetch":       icons.HardwareComputer,
 		desktopPrefix + "rice":            icons.ImageStyle,
 		desktopPrefix + "all":             icons.ActionViewModule,
@@ -258,9 +258,8 @@ func (a *App) railAction(gtx layout.Context, click *kit.Click, id, name string, 
 type navRowSpec struct {
 	id, title, count  string
 	compact, selected bool
-	// a leaf is a page in a folder and has no icon, or its creator's picture
-	leaf    bool
-	creator string
+	// a leaf is a page in a folder and has no icon
+	leaf bool
 	// a row that folds carries a chevron, turned from 0 closed to 1 open
 	folds, dot bool
 	turn       float32
@@ -329,9 +328,6 @@ func (a *App) navRow(gtx layout.Context, click *kit.Click, row navRowSpec) layou
 		role := th.T.Label
 		lead := gtx.Dp(unit.Dp(iconSize)) + gtx.Dp(unit.Dp(spec.Size.NavGap))
 		switch {
-		case row.creator != "":
-			x += lead
-			x += center(x, func(gtx layout.Context) layout.Dimensions { return a.creatorAvatar(gtx, row.creator, 20) }) + gtx.Dp(8)
 		case row.leaf:
 			x += lead
 		default:
@@ -404,7 +400,14 @@ func (a *App) focusSearch(gtx layout.Context) {
 }
 
 func (a *App) shortcuts(gtx layout.Context) {
+	if a.asking.Dialog.Open {
+		return
+	}
 	filters := []event.Filter{key.Filter{Name: "/"}, key.Filter{Name: "1", Required: key.ModCtrl}, key.Filter{Name: "2", Required: key.ModCtrl}, key.Filter{Name: "3", Required: key.ModCtrl}, key.Filter{Name: "4", Required: key.ModCtrl}, key.Filter{Name: "5", Required: key.ModCtrl}, key.Filter{Name: "F", Required: key.ModCtrl}, key.Filter{Name: "F", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: key.NameReturn, Required: key.ModCtrl}, key.Filter{Name: ",", Required: key.ModCtrl}, key.Filter{Name: "\\", Required: key.ModCtrl}, key.Filter{Name: key.NameLeftArrow, Required: key.ModAlt}, key.Filter{Name: key.NameRightArrow, Required: key.ModAlt}}
+	if (a.selectedID != "" || a.desktopSelected != "") && !gtx.Focused(&a.query.Editor) {
+		// a page with pictures turns them with the bare arrows
+		filters = append(filters, key.Filter{Name: key.NameLeftArrow}, key.Filter{Name: key.NameRightArrow})
+	}
 	if !a.menuOpen {
 		// an open menu shuts on Escape before anything else does
 		filters = append(filters, key.Filter{Name: key.NameEscape})
@@ -500,26 +503,13 @@ func (a *App) shortcuts(gtx layout.Context) {
 				a.query.SetText("")
 				gtx.Execute(op.InvalidateCmd{})
 			}
-			a.desktopSelected = ""
-			if a.selectedID != "" {
-				a.selectedID = ""
-				a.pending = nil
-			}
-		case key.NameLeftArrow:
-			if a.view == viewDiscover && a.selectedID == "" {
-				a.selectPromo(a.promoIndex-1, len(a.promotions()), gtx.Now)
-				continue
-			}
-			if a.selectedID != "" {
-				a.galleryIndex = max(0, a.galleryIndex-1)
-			}
-		case key.NameRightArrow:
-			if a.view == viewDiscover && a.selectedID == "" {
-				a.selectPromo(a.promoIndex+1, len(a.promotions()), gtx.Now)
-				continue
-			}
-			if a.selectedID != "" {
-				a.galleryIndex++
+			a.desktopSelected, a.selectedID = "", ""
+		case key.NameLeftArrow, key.NameRightArrow:
+			step := choose(event.Name == key.NameLeftArrow, -1, 1)
+			if a.selectedID != "" || a.desktopSelected != "" {
+				a.setGalleryIndex(a.galleryIndex+step, a.galleryCount, gtx.Now)
+			} else if a.view == viewDiscover {
+				a.selectPromo(a.promoIndex+step, len(a.promotions()), gtx.Now)
 			}
 		}
 	}
