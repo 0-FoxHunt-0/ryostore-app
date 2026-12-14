@@ -16,6 +16,7 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/font"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -92,6 +93,8 @@ type App struct {
 	desktopMessageBad                              bool
 	openFolder                                     string
 	entryCounts                                    map[string]int
+	narrow, narrowRail                             bool
+	treeDismiss                                    kit.Click
 	countedEntries                                 []desktopcatalog.Entry
 	navGroupMotion                                 map[string]*anim.Tween
 	promoDeadline                                  time.Time
@@ -370,7 +373,6 @@ func Run() error {
 	a.managementButtons = map[string]*kit.Plaque{}
 	a.launchErrors = make(chan error, 4)
 	a.storefrontList.Axis = layout.Vertical
-	a.navigationList.Axis = layout.Vertical
 	a.theme = newTheme()
 	a.refreshCatalogStats()
 	a.query.SingleLine = true
@@ -605,6 +607,9 @@ func (a *App) refreshTheme() {
 	}
 }
 
+// railWidth is the sidebar with room for icons only.
+const railWidth = 68
+
 func (a *App) layout(gtx layout.Context) layout.Dimensions {
 	a.refreshTheme()
 	a.syncMotion()
@@ -614,11 +619,9 @@ func (a *App) layout(gtx layout.Context) layout.Dimensions {
 		fill(gtx, colors.bg)
 		return a.onboarding(gtx)
 	}
-	compactTarget := a.collapsed || (!a.navigationExpanded && gtx.Constraints.Max.X < gtx.Dp(unit.Dp(900)))
-	targetWidth := float32(268)
-	if compactTarget {
-		targetWidth = 68
-	}
+	a.narrow = gtx.Constraints.Max.X < gtx.Dp(900)
+	open := !a.collapsed && (!a.narrow || a.navigationExpanded)
+	targetWidth := choose[float32](open, 268, railWidth)
 	a.sidebarWidthMotion.Duration = took(260*time.Millisecond, sharedTheme.Spec().Motion.Spatial)
 	a.sidebarWidthMotion.Ease = ease
 	a.sidebarWidthMotion.Set(gtx, targetWidth)
@@ -626,15 +629,9 @@ func (a *App) layout(gtx layout.Context) layout.Dimensions {
 	if !a.motionReduced() {
 		currentWidth = a.sidebarWidthMotion.Value(gtx)
 	}
-	compact := currentWidth < 140
+	over := a.narrow && currentWidth > railWidth
 	dims := layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			w := gtx.Dp(unit.Dp(currentWidth))
-			gtx.Constraints.Min.X = w
-			gtx.Constraints.Max.X = w
-			defer clip.Rect{Max: image.Pt(w, gtx.Constraints.Max.Y)}.Push(gtx.Ops).Pop()
-			return a.navigation(gtx, compact)
-		}),
+		layout.Rigid(layout.Spacer{Width: unit.Dp(choose(a.narrow, railWidth, currentWidth))}.Layout),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			gap := unit.Dp(8)
 			if !engraved() {
@@ -643,6 +640,27 @@ func (a *App) layout(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: gap, Right: gap, Bottom: gap}.Layout(gtx, a.framedSheet)
 		}),
 	)
+	if over {
+		// a narrow window keeps its page and lays the tree over it
+		if a.treeDismiss.Clicked(gtx) {
+			a.navigationExpanded = false
+		}
+		a.treeDismiss.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			semantic.LabelOp("Close the sidebar").Add(gtx.Ops)
+			scrim := withAlpha(colors.rail, uint8(150*(currentWidth-railWidth)/(268-railWidth)))
+			fill(gtx, scrim)
+			return layout.Dimensions{Size: gtx.Constraints.Max}
+		})
+	}
+	func() {
+		size := image.Pt(gtx.Dp(unit.Dp(currentWidth)), gtx.Constraints.Max.Y)
+		gtx.Constraints = layout.Exact(size)
+		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+		a.navigation(gtx, currentWidth < 140)
+		if over {
+			paint.FillShape(gtx.Ops, colors.line, clip.Rect(image.Rect(size.X-max(1, gtx.Dp(1)), 0, size.X, size.Y)).Op())
+		}
+	}()
 	a.noticeLayer(gtx)
 	return dims
 }

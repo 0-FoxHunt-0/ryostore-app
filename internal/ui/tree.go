@@ -44,7 +44,7 @@ func (a *App) tree() []treeFolder {
 	if a.viewEnabled(viewCreators) {
 		var rows []treeRowSpec
 		for _, p := range a.creatorProfiles() {
-			rows = append(rows, treeRowSpec{id: "creator:" + creatorKey(p.name), view: viewCreators, title: p.name, creator: p.name, count: p.total()})
+			rows = append(rows, treeRowSpec{id: "creator:" + creatorKey(p.name), view: viewCreators, title: p.name, creator: p.name, count: p.items()})
 		}
 		rows = append(rows, treeRowSpec{id: "creators:all", view: viewCreators, title: "All creators", count: len(rows)})
 		add("creators", "01", "Creators", "作者", rows)

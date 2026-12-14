@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/io/key"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -59,8 +60,84 @@ func (a *App) navClick(id string) *kit.Click {
 	return click
 }
 
+// treeStep is where a key takes the focus from line from, and whether it opens
+// or shuts the folder there. -1 is the search field above the tree.
+func treeStep(rows []marketNav, from int, k key.Name) (to int, open, shut bool) {
+	row := rows[from]
+	switch k {
+	case key.NameUpArrow:
+		return from - 1, false, false
+	case key.NameDownArrow:
+		return min(from+1, len(rows)-1), false, false
+	case key.NameHome:
+		return 0, false, false
+	case key.NameEnd:
+		return len(rows) - 1, false, false
+	case key.NameRightArrow:
+		if row.heading && !row.expanded {
+			return from, true, false
+		}
+		if row.heading {
+			return from + 1, false, false
+		}
+	case key.NameLeftArrow:
+		if row.heading {
+			return from, false, row.expanded
+		}
+		for i := from; row.depth > 0 && i >= 0; i-- {
+			if rows[i].heading {
+				return i, false, false
+			}
+		}
+	}
+	return from, false, false
+}
+
+// treeKeys lets the arrows walk the tree. It returns the line that took the
+// focus, or -1.
+func (a *App) treeKeys(gtx layout.Context, rows []marketNav) int {
+	moved := -1
+	for i, row := range rows {
+		focus := &a.navClick(row.id).Clickable
+		for {
+			e, ok := gtx.Event(key.Filter{Focus: focus, Name: key.NameUpArrow}, key.Filter{Focus: focus, Name: key.NameDownArrow},
+				key.Filter{Focus: focus, Name: key.NameLeftArrow}, key.Filter{Focus: focus, Name: key.NameRightArrow},
+				key.Filter{Focus: focus, Name: key.NameHome}, key.Filter{Focus: focus, Name: key.NameEnd})
+			if !ok {
+				break
+			}
+			press, ok := e.(key.Event)
+			if !ok || press.State != key.Press {
+				continue
+			}
+			to, open, shut := treeStep(rows, i, press.Name)
+			switch {
+			case open && a.narrowRail:
+				a.openTreeOver(row.id)
+			case open, shut:
+				a.toggleFolder(row.id)
+			case to < 0:
+				a.focusSearch(gtx)
+			case to != i:
+				moved = to
+				gtx.Execute(key.FocusCmd{Tag: &a.navClick(rows[to].id).Clickable})
+			}
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	return moved
+}
+
+// openTreeOver opens the whole sidebar from the narrow rail, at one folder.
+func (a *App) openTreeOver(folder string) {
+	a.collapsed, a.navigationExpanded = false, true
+	a.openFolder = folder
+}
+
 func (a *App) marketNavRows(gtx layout.Context, compact bool) layout.Dimensions {
 	a.syncMotion()
+	a.narrowRail = compact
+	a.navigationList.Axis = layout.Vertical
 	type visibleNavRow struct {
 		animatedNavRow
 		baseHeight, height int
@@ -68,7 +145,13 @@ func (a *App) marketNavRows(gtx layout.Context, compact bool) layout.Dimensions 
 	var rows []visibleNavRow
 	folding := false
 	offsets := []int{0}
-	for _, r := range a.animatedMarketNavigation(gtx, compact) {
+	lines := a.animatedMarketNavigation(gtx, compact)
+	navs := make([]marketNav, len(lines))
+	for i, line := range lines {
+		navs[i] = line.nav
+	}
+	focused := a.treeKeys(gtx, navs)
+	for _, r := range lines {
 		base := gtx.Dp(choose(compact, 44, choose(r.nav.depth == 0, treeFolderHeight, treeRowHeight)))
 		if !engraved() {
 			base = gtx.Dp(unit.Dp(sharedTheme.Spec().Size.NavHeight)) + gtx.Dp(2)
@@ -83,6 +166,16 @@ func (a *App) marketNavRows(gtx layout.Context, compact bool) layout.Dimensions 
 		}
 		rows = append(rows, visibleNavRow{r, base, height})
 		offsets = append(offsets, offsets[len(offsets)-1]+height)
+	}
+	if focused >= 0 && focused < len(rows) {
+		pos := &a.navigationList.Position
+		top, view := offsets[min(pos.First, len(rows))]+pos.Offset, gtx.Constraints.Max.Y
+		if offsets[focused] < top {
+			pos.First, pos.Offset = focused, 0
+		} else if offsets[focused+1] > top+view {
+			pos.First, pos.Offset = 0, offsets[focused+1]-view
+		}
+		pos.BeforeEnd = true
 	}
 	return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Min
@@ -111,7 +204,9 @@ func (a *App) marketNavRows(gtx layout.Context, compact bool) layout.Dimensions 
 			entry := rows[index]
 			click := a.navClick(entry.nav.id)
 			if entry.scale >= 0.5 && click.Clicked(gtx) {
-				if entry.nav.heading {
+				if entry.nav.heading && compact {
+					a.openTreeOver(entry.nav.id)
+				} else if entry.nav.heading {
 					a.toggleFolder(entry.nav.id)
 				} else {
 					a.openTreeRow(entry.nav.row)

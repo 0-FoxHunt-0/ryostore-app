@@ -2,10 +2,18 @@ package ui
 
 import (
 	"fmt"
+	"image"
 	"slices"
 	"testing"
+	"time"
 
+	"gioui.org/f32"
+	"gioui.org/io/input"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
@@ -170,5 +178,195 @@ func TestTheShutLibraryCarriesTheUpdates(t *testing.T) {
 	a.toggleFolder("library")
 	if library().dot {
 		t.Fatal("the open folder shows its rows, not the dot")
+	}
+}
+
+func TestTreeKeys(t *testing.T) {
+	rows := []marketNav{
+		{id: "discover"},
+		{id: "shells", heading: true, expanded: true}, {id: "subshells", depth: 1}, {id: "bar", depth: 1},
+		{id: "look", heading: true},
+	}
+	for _, tc := range []struct {
+		from       int
+		key        key.Name
+		to         int
+		open, shut bool
+	}{
+		{from: 0, key: key.NameDownArrow, to: 1},
+		{from: 0, key: key.NameUpArrow, to: -1}, // the search field
+		{from: 4, key: key.NameDownArrow, to: 4},
+		{from: 3, key: key.NameLeftArrow, to: 1},
+		{from: 1, key: key.NameLeftArrow, to: 1, shut: true},
+		{from: 4, key: key.NameLeftArrow, to: 4},
+		{from: 4, key: key.NameRightArrow, to: 4, open: true},
+		{from: 1, key: key.NameRightArrow, to: 2},
+		{from: 2, key: key.NameRightArrow, to: 2},
+		{from: 0, key: key.NameRightArrow, to: 0},
+		{from: 3, key: key.NameHome, to: 0},
+		{from: 0, key: key.NameEnd, to: 4},
+	} {
+		to, open, shut := treeStep(rows, tc.from, tc.key)
+		if to != tc.to || open != tc.open || shut != tc.shut {
+			t.Errorf("%s on %s: to %d open %v shut %v, want %d %v %v", tc.key, rows[tc.from].id, to, open, shut, tc.to, tc.open, tc.shut)
+		}
+	}
+}
+
+// storeWindow draws the whole store and answers the pointer and the keys.
+type storeWindow struct {
+	a      *App
+	size   image.Point
+	router input.Router
+	now    time.Time
+}
+
+func newStoreWindow(a *App, size image.Point) *storeWindow {
+	a.reducedMotion.Value = true
+	w := &storeWindow{a: a, size: size, now: time.Now()}
+	w.frames()
+	return w
+}
+
+func (w *storeWindow) frames() {
+	for range 3 {
+		var ops op.Ops
+		w.now = w.now.Add(time.Second)
+		w.a.layout(layout.Context{Ops: &ops, Now: w.now, Source: w.router.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(w.size)})
+		w.router.Frame(&ops)
+	}
+}
+
+func (w *storeWindow) press(keys ...key.Name) {
+	for _, k := range keys {
+		w.router.Queue(key.Event{Name: k, State: key.Press}, key.Event{Name: k, State: key.Release})
+		w.frames()
+	}
+}
+
+func (w *storeWindow) clickAt(at image.Point) {
+	pt := f32.Pt(float32(at.X), float32(at.Y))
+	w.router.Queue(pointer.Event{Kind: pointer.Move, Position: pt, Source: pointer.Mouse},
+		pointer.Event{Kind: pointer.Press, Position: pt, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary},
+		pointer.Event{Kind: pointer.Release, Position: pt, Source: pointer.Mouse})
+	w.frames()
+	w.router.Queue(pointer.Event{Kind: pointer.Move, Position: f32.Pt(-1, -1), Source: pointer.Mouse})
+	w.frames()
+}
+
+// find is the first drawn thing to press with this label.
+func (w *storeWindow) find(label string) (image.Rectangle, bool) {
+	var walk func(node input.SemanticNode, seen image.Rectangle) (image.Rectangle, bool)
+	walk = func(node input.SemanticNode, seen image.Rectangle) (image.Rectangle, bool) {
+		seen = seen.Intersect(node.Desc.Bounds)
+		if node.Desc.Label == label && node.Desc.Gestures&input.ClickGesture != 0 && !seen.Empty() {
+			return seen, true
+		}
+		for _, child := range node.Children {
+			if r, ok := walk(child, seen); ok {
+				return r, true
+			}
+		}
+		return image.Rectangle{}, false
+	}
+	return walk(w.router.AppendSemantics(nil)[0], image.Rectangle{Max: w.size})
+}
+
+func (w *storeWindow) click(t *testing.T, label string) {
+	t.Helper()
+	r, ok := w.find(label)
+	if !ok {
+		t.Fatalf("nothing called %q to press", label)
+	}
+	w.clickAt(r.Min.Add(r.Size().Div(2)))
+}
+
+// On a narrow window the folders are icons, and pressing one opens the tree.
+func TestTheRailOpensTheTree(t *testing.T) {
+	a := treeFixture(t)
+	w := newStoreWindow(a, image.Pt(760, 600))
+	for _, f := range a.tree() {
+		if _, ok := w.find(f.title); !ok {
+			t.Errorf("the rail has no %s", f.title)
+		}
+	}
+	a.openFolder = "shells"
+	w.frames()
+	if _, ok := w.find("Docks"); ok {
+		t.Error("the rail shows the pages of a folder")
+	}
+	w.click(t, "Look")
+	if a.view != viewDiscover || a.openFolder != "look" {
+		t.Fatalf("pressing a folder of the rail: view %q, open %q", a.view, a.openFolder)
+	}
+	w.click(t, "Rices")
+	if a.view != desktopPrefix+"rice" {
+		t.Fatalf("view %q", a.view)
+	}
+	if _, ok := w.find("Rices"); ok {
+		t.Error("the tree stayed over the page")
+	}
+}
+
+func TestTheTreeAnswersTheKeys(t *testing.T) {
+	a := treeFixture(t)
+	w := newStoreWindow(a, image.Pt(1000, 600))
+	focused := func() string {
+		for id, click := range a.navButtons {
+			if w.router.Source().Focused(&click.Clickable) {
+				return id
+			}
+		}
+		return ""
+	}
+	w.press("/")
+	if !w.router.Source().Focused(&a.query.Editor) {
+		t.Fatal("/ did not go to the search")
+	}
+	w.router.Source().Execute(key.FocusCmd{Tag: &a.navClick(viewDiscover).Clickable})
+	w.frames()
+	w.press(key.NameDownArrow, key.NameDownArrow, key.NameDownArrow, key.NameDownArrow)
+	if focused() != "panels" {
+		t.Fatalf("four down: %q", focused())
+	}
+	w.press(key.NameRightArrow)
+	if a.openFolder != "panels" || focused() != "panels" {
+		t.Fatalf("right: open %q, focus %q", a.openFolder, focused())
+	}
+	// the last page of the folder is past the window's foot
+	for range len(panelCategories) {
+		w.press(key.NameDownArrow)
+	}
+	if focused() != desktopPrefix+"cheatsheet" {
+		t.Fatalf("down to the last page: %q", focused())
+	}
+	w.press(key.NameReturn)
+	if a.view != desktopPrefix+"cheatsheet" {
+		t.Fatalf("return opened %q", a.view)
+	}
+	w.press(key.NameLeftArrow, key.NameLeftArrow)
+	if a.openFolder != "" || focused() != "panels" {
+		t.Fatalf("left twice: open %q, focus %q", a.openFolder, focused())
+	}
+}
+
+// A creator's number is what they submitted, as their list is ordered by it;
+// the parts of a desktop don't count again.
+func TestCreatorsCountWhatTheySubmitted(t *testing.T) {
+	a := treeFixture(t)
+	last := 1 << 30
+	for _, f := range a.tree() {
+		if f.id != "creators" {
+			continue
+		}
+		for _, r := range f.rows[:len(f.rows)-1] {
+			if r.creator == "aethctl" && r.count != 22 {
+				t.Errorf("aethctl submitted 22 items, not %d", r.count)
+			}
+			if r.count > last {
+				t.Errorf("%s with %d comes after %d", r.creator, r.count, last)
+			}
+			last = r.count
+		}
 	}
 }

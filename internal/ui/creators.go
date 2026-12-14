@@ -96,6 +96,9 @@ func (a *App) creatorAvatar(gtx layout.Context, name string, side unit.Dp) layou
 	})
 }
 
+// items are whole submissions: the parts of a desktop are not counted again.
+func (p creatorProfile) items() int { return len(p.desktop) + len(p.apps) }
+
 func (p creatorProfile) addons() int { return len(p.desktop) + len(p.components) }
 
 func (p creatorProfile) total() int { return len(p.apps) + p.addons() }

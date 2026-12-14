@@ -179,9 +179,7 @@ func (a *App) navigation(gtx layout.Context, compact bool) layout.Dimensions {
 				}
 				if compact {
 					if a.compactSearchBtn.Clicked(gtx) {
-						a.collapsed = false
-						a.navigationExpanded = true
-						a.query.Focus(gtx)
+						a.focusSearch(gtx)
 					}
 					return a.railAction(gtx, &a.compactSearchBtn, "search", "Search", true, false)
 				}
@@ -393,9 +391,19 @@ func drawNavMark(gtx layout.Context, bounds image.Rectangle) {
 	}
 }
 
+// focusSearch opens the sidebar if it is shut and goes to the search field.
+func (a *App) focusSearch(gtx layout.Context) {
+	if !a.marketplaceEnabled() {
+		return
+	}
+	a.collapsed, a.navigationExpanded = false, true
+	a.query.Focus(gtx)
+	gtx.Execute(op.InvalidateCmd{})
+}
+
 func (a *App) shortcuts(gtx layout.Context) {
 	for {
-		e, ok := gtx.Event(key.Filter{Name: "1", Required: key.ModCtrl}, key.Filter{Name: "2", Required: key.ModCtrl}, key.Filter{Name: "3", Required: key.ModCtrl}, key.Filter{Name: "4", Required: key.ModCtrl}, key.Filter{Name: "5", Required: key.ModCtrl}, key.Filter{Name: "F", Required: key.ModCtrl}, key.Filter{Name: "F", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: key.NameReturn, Required: key.ModCtrl}, key.Filter{Name: ",", Required: key.ModCtrl}, key.Filter{Name: "\\", Required: key.ModCtrl}, key.Filter{Name: key.NameEscape}, key.Filter{Name: key.NameLeftArrow, Required: key.ModAlt}, key.Filter{Name: key.NameRightArrow, Required: key.ModAlt})
+		e, ok := gtx.Event(key.Filter{Name: "/"}, key.Filter{Name: "1", Required: key.ModCtrl}, key.Filter{Name: "2", Required: key.ModCtrl}, key.Filter{Name: "3", Required: key.ModCtrl}, key.Filter{Name: "4", Required: key.ModCtrl}, key.Filter{Name: "5", Required: key.ModCtrl}, key.Filter{Name: "F", Required: key.ModCtrl}, key.Filter{Name: "F", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: key.NameReturn, Required: key.ModCtrl}, key.Filter{Name: ",", Required: key.ModCtrl}, key.Filter{Name: "\\", Required: key.ModCtrl}, key.Filter{Name: key.NameEscape}, key.Filter{Name: key.NameLeftArrow, Required: key.ModAlt}, key.Filter{Name: key.NameRightArrow, Required: key.ModAlt})
 		if !ok {
 			break
 		}
@@ -420,13 +428,21 @@ func (a *App) shortcuts(gtx layout.Context) {
 		case "1":
 			a.navigate(viewDiscover)
 		case "2":
-			a.navigate(viewBrowse)
+			a.navigate(viewCreators)
 		case "3":
-			a.navigate(viewInstalled)
+			a.navigate(desktopPrefix + "subshells")
 		case "4":
-			a.navigate(viewUpdates)
+			for _, f := range a.tree() {
+				if f.id == "apps" {
+					a.openTreeRow(f.rows[0])
+				}
+			}
 		case "5":
-			a.navigate(viewBrowse)
+			a.navigate(choose(a.softwareEnabled(), viewInstalled, desktopPrefix+"installed"))
+		case "/":
+			if !gtx.Focused(&a.query.Editor) {
+				a.focusSearch(gtx)
+			}
 		case key.NameReturn:
 			if a.view == viewWelcome {
 				a.advanceOnboarding()
@@ -448,36 +464,27 @@ func (a *App) shortcuts(gtx layout.Context) {
 				}
 			}
 		case "F":
-			if !a.marketplaceEnabled() {
-				continue
-			}
-			if !a.softwareEnabled() {
-				a.navigate(desktopPrefix + "all")
-				a.collapsed = false
-				a.navigationExpanded = true
-				a.query.Focus(gtx)
-				continue
-			}
-			if event.Modifiers.Contain(key.ModShift) {
+			if event.Modifiers.Contain(key.ModShift) && a.softwareEnabled() {
 				if a.view != viewBrowse || a.selectedID != "" {
 					a.navigate(viewBrowse)
 				}
 				a.sourcesOpen = !a.sourcesOpen
 			} else {
-				a.collapsed = false
-				a.navigationExpanded = true
-				a.navigate(viewBrowse)
-				a.query.Focus(gtx)
+				a.focusSearch(gtx)
 			}
 		case ",":
 			a.navigate(viewPreferences)
 		case "\\":
-			compact := a.collapsed || (!a.navigationExpanded && gtx.Constraints.Max.X < gtx.Dp(unit.Dp(1050)))
+			compact := a.collapsed || a.narrow && !a.navigationExpanded
 			a.collapsed = !compact
 			a.navigationExpanded = compact
 		case key.NameEscape:
 			if a.view == viewWelcome {
 				a.skipOnboarding()
+			}
+			if a.narrow && a.navigationExpanded {
+				a.navigationExpanded = false
+				continue
 			}
 			a.sourcesOpen = false
 			a.desktopSelected = ""

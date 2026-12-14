@@ -217,6 +217,9 @@ func (a *App) navigate(view string) {
 	a.detailList.Position = layout.Position{}
 	a.sourcesOpen = false
 	a.followPage()
+	if a.narrow {
+		a.navigationExpanded = false
+	}
 	if view == viewInstalled || view == viewUpdates {
 		a.startScan(view == viewUpdates)
 	}
