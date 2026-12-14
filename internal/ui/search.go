@@ -249,16 +249,27 @@ func (a *App) searchPage(gtx layout.Context) layout.Dimensions {
 // cellRow is one line of a grid of n cells, from the cell at start.
 func cellRow(gtx layout.Context, cols, start, n int, cell func(gtx layout.Context, i int) layout.Dimensions) layout.Dimensions {
 	gtx.Constraints.Min.Y = 0
-	children := make([]layout.FlexChild, cols)
-	for col := range children {
-		children[col] = layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			if start+col >= n {
+	children := make([]layout.FlexChild, 0, 2*cols)
+	for i := start; i < start+cols; i++ {
+		if i > start {
+			children = append(children, layout.Rigid(layout.Spacer{Width: 10}.Layout))
+		}
+		children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			if i >= n {
 				return layout.Dimensions{Size: image.Pt(gtx.Constraints.Min.X, 0)}
 			}
-			return layout.Inset{Right: 10, Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return cell(gtx, start+col) })
-		})
+			return cell(gtx, i)
+		}))
 	}
-	return layout.Flex{}.Layout(gtx, children...)
+	return layout.Inset{Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Flex{}.Layout(gtx, children...) })
+}
+
+func cellGrid(gtx layout.Context, cols, n int, cell func(gtx layout.Context, i int) layout.Dimensions) layout.Dimensions {
+	var rows []layout.FlexChild
+	for start := 0; start < n; start += cols {
+		rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return cellRow(gtx, cols, start, n, cell) }))
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 }
 
 // creatorLine is a creator on one line: picture, name and how much they made.

@@ -184,7 +184,7 @@ func (a *App) officialShowcaseApps() []model.Application {
 	return a.curatedApps([]string{"ryoku:ryotunes", "ryoku:ryomanager", "ryoku:ryoport", "ryoku:waifu2x-ncnn-vulkan", "ryoku:qmk-hid", "ryoku:ryostore", "ryoku:ryoku-settings", "ryoku:ryoku-hub"})
 }
 
-func (a *App) officialShowcase(gtx layout.Context, mark string) layout.Dimensions {
+func (a *App) officialShowcase(gtx layout.Context) layout.Dimensions {
 	apps := a.officialShowcaseApps()
 	if len(apps) == 0 {
 		return layout.Dimensions{}
@@ -221,7 +221,7 @@ func (a *App) officialShowcase(gtx layout.Context, mark string) layout.Dimension
 								if !engraved() {
 									return layout.Dimensions{}
 								}
-								return layout.Inset{Bottom: 10}.Layout(gtx, monoMediumLabel(a.theme, 11, "HYPERION  ·  "+mark, colors.accent).Layout)
+								return layout.Inset{Bottom: 10}.Layout(gtx, monoMediumLabel(a.theme, 11, "HYPERION", colors.accent).Layout)
 							}),
 							layout.Rigid(heading(a.theme, 30, "Built for Ryoku", colors.bright).Layout),
 							layout.Rigid(layout.Spacer{Height: 8}.Layout),
@@ -237,11 +237,12 @@ func (a *App) officialShowcase(gtx layout.Context, mark string) layout.Dimension
 		}),
 		layout.Rigid(layout.Spacer{Height: choose(engraved(), unit.Dp(8), 20)}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			ids := make([]string, 0, len(apps))
-			for _, item := range apps {
-				ids = append(ids, item.ID)
-			}
-			return a.discoveryCollectionWithMark(gtx, "Ryoku applications", "", ids, false)
+			return layout.Inset{Bottom: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return a.ruledSectionHead(gtx, "Ryoku applications", "")
+			})
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return a.appTiles(gtx, apps, false)
 		}),
 	)
 }

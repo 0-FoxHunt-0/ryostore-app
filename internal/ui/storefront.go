@@ -2,12 +2,15 @@ package ui
 
 import (
 	"image"
+	"slices"
 	"time"
 
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
+	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
@@ -41,103 +44,120 @@ func (a *App) curatedApps(ids []string) []model.Application {
 	return apps
 }
 
-func (a *App) editorialStorefront(gtx layout.Context) layout.Dimensions {
-	type discoverBlock struct {
-		build func(mark string) layout.Widget
+// discoverSection is a block of the front page under its own heading; one
+// without a title draws its own.
+type discoverSection struct {
+	id, title string
+	build     layout.Widget
+	all       string // what "See all" names
+	open      func()
+}
+
+func (a *App) discoverSections() []discoverSection {
+	var out []discoverSection
+	cards := func(entries []desktopcatalog.Entry) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			return cellGrid(gtx, tileColumns(gtx), len(entries), func(gtx layout.Context, i int) layout.Dimensions { return a.desktopTile(gtx, entries[i]) })
+		}
 	}
-	var blocks []discoverBlock
-	if a.sourceChoices().Customisations && len(a.featuredDesktopEntries()) > 0 {
-		blocks = append(blocks, discoverBlock{
-			build: func(mark string) layout.Widget {
-				return func(gtx layout.Context) layout.Dimensions { return a.desktopCollectionWithMark(gtx, mark) }
-			},
-		})
+	if featured := a.featuredDesktopEntries(); a.sourceChoices().Customisations && len(featured) > 0 {
+		out = append(out, discoverSection{"featured", "Featured subshells", cards(featured), "subshells", func() { a.navigate(desktopPrefix + "subshells") }})
 	}
-	if a.sourceChoices().Customisations {
-		blocks = append(blocks, discoverBlock{
-			build: func(mark string) layout.Widget {
-				return func(gtx layout.Context) layout.Dimensions { return a.componentDiscoveryWithMark(gtx, mark) }
-			},
-		})
+	if makers := a.creatorProfiles(); len(makers) > 0 {
+		makers = makers[:min(3, len(makers))]
+		out = append(out, discoverSection{"creators", "Creators", func(gtx layout.Context) layout.Dimensions {
+			return cellGrid(gtx, tileColumns(gtx), len(makers), func(gtx layout.Context, i int) layout.Dimensions { return a.creatorLine(gtx, makers[i]) })
+		}, "creators", func() { a.navigate(viewCreators) }})
+	}
+	if fresh := a.newFromCreators(); len(fresh) > 0 {
+		out = append(out, discoverSection{id: "new", title: "New from creators", build: cards(fresh)})
 	}
 	if len(a.officialShowcaseApps()) > 0 {
-		blocks = append(blocks, discoverBlock{build: func(mark string) layout.Widget {
-			return func(gtx layout.Context) layout.Dimensions { return a.officialShowcase(gtx, mark) }
-		}})
+		out = append(out, discoverSection{id: "ryoku", build: a.officialShowcase})
 	}
 	for _, spec := range []struct {
-		title string
-		ids   []string
-		flat  bool
+		id, title string
+		ids       []string
+		flat      bool
 	}{
-
-		{"Creative tools", []string{"krita", "inkscape", "kdenlive", "obs-studio", "audacity", "io.github.mifi.losslesscut"}, false},
-		{"Gaming", []string{"com.valvesoftware.Steam", "net.lutris.Lutris", "com.heroicgameslauncher.hgl", "com.usebottles.bottles", "org.prismlauncher.PrismLauncher", "godot"}, true},
-		{"Everyday software", []string{"firefox", "libreoffice", "md.obsidian.Obsidian", "thunderbird", "com.vscodium.codium", "dev.zed.Zed"}, false},
+		{"creative", "Creative tools", []string{"krita", "inkscape", "kdenlive", "obs-studio", "audacity", "io.github.mifi.losslesscut"}, false},
+		{"gaming", "Gaming", []string{"com.valvesoftware.Steam", "net.lutris.Lutris", "com.heroicgameslauncher.hgl", "com.usebottles.bottles", "org.prismlauncher.PrismLauncher", "godot"}, true},
+		{"everyday", "Everyday software", []string{"firefox", "libreoffice", "md.obsidian.Obsidian", "thunderbird", "com.vscodium.codium", "dev.zed.Zed"}, false},
 	} {
-		spec := spec
-		if len(a.curatedApps(spec.ids)) == 0 {
-			continue
+		if apps := a.curatedApps(spec.ids); len(apps) > 0 {
+			out = append(out, discoverSection{id: spec.id, title: spec.title, build: func(gtx layout.Context) layout.Dimensions {
+				return a.appTiles(gtx, apps, spec.flat)
+			}})
 		}
-		blocks = append(blocks, discoverBlock{
-			build: func(mark string) layout.Widget {
-				return func(gtx layout.Context) layout.Dimensions {
-					return a.discoveryCollectionWithMark(gtx, spec.title, mark, spec.ids, spec.flat)
+	}
+	return out
+}
+
+func sameEntry(e desktopcatalog.Entry) func(desktopcatalog.Entry) bool {
+	return func(other desktopcatalog.Entry) bool { return e.ID() == other.ID() }
+}
+
+// newFromCreators are the three whole items accepted last that are not featured
+// already.
+func (a *App) newFromCreators() []desktopcatalog.Entry {
+	if !a.sourceChoices().Customisations {
+		return nil
+	}
+	featured := a.featuredDesktopEntries()
+	var out []desktopcatalog.Entry
+	for _, e := range a.desktopEntries {
+		if e.Part == "" && !acceptedAt(e.CreditID()).IsZero() && !slices.ContainsFunc(featured, sameEntry(e)) {
+			out = append(out, e)
+		}
+	}
+	out = arrange(out, "", orderNewest)
+	return out[:min(3, len(out))]
+}
+
+func (a *App) editorialStorefront(gtx layout.Context) layout.Dimensions {
+	sections := a.discoverSections()
+	return a.scrollList(gtx, &a.storefrontList, len(sections)+1, func(gtx layout.Context, index int) layout.Dimensions {
+		return layout.Inset{Bottom: 28}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return a.staggerReveal(gtx, a.motionStart, index, 0, 14, 280*time.Millisecond, 42*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
+				if index == 0 {
+					return a.promotionalBanner(gtx)
 				}
-			},
-		})
-	}
-	sections := make([]layout.Widget, 0, len(blocks)+1)
-	sections = append(sections, a.promotionalBanner)
-	for i, b := range blocks {
-		sections = append(sections, b.build(kit.Ordinal(i+1, len(blocks))))
-	}
-	return a.scrollList(gtx, &a.storefrontList, len(sections), func(gtx layout.Context, index int) layout.Dimensions {
-		return layout.Inset{Bottom: unit.Dp(28)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return a.staggerReveal(gtx, a.motionStart, index, 0, 14, 280*time.Millisecond, 42*time.Millisecond, sections[index])
+				s := sections[index-1]
+				if s.title == "" {
+					return s.build(gtx)
+				}
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.sectionHead(gtx, s, kit.Ordinal(index, len(sections)))
+					}),
+					layout.Rigid(layout.Spacer{Height: 14}.Layout),
+					layout.Rigid(s.build),
+				)
+			})
 		})
 	})
 }
 
-func (a *App) discoveryCollectionWithMark(gtx layout.Context, title, mark string, ids []string, flat bool) layout.Dimensions {
-	apps := a.curatedApps(ids)
-	if len(apps) == 0 {
-		return layout.Dimensions{}
+func (a *App) sectionHead(gtx layout.Context, s discoverSection, mark string) layout.Dimensions {
+	if s.open == nil {
+		return a.ruledSectionHead(gtx, s.title, mark)
 	}
-	cols := 3
-	if flat {
-		cols = 2
+	all := a.desktopPlaque("discover-all:" + s.id)
+	if all.Clicked(gtx) {
+		s.open()
+		gtx.Execute(op.InvalidateCmd{})
 	}
-	if gtx.Constraints.Max.X < gtx.Dp(unit.Dp(800)) {
-		cols = 2
-	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return a.ruledSectionHead(gtx, title, mark)
-		}),
-		layout.Rigid(layout.Spacer{Height: unit.Dp(14)}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			var rows []layout.FlexChild
-			for row := 0; row < (len(apps)+cols-1)/cols; row++ {
-				row := row
-				rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					var children []layout.FlexChild
-					for col := 0; col < cols; col++ {
-						col := col
-						index := row*cols + col
-						children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-							if index >= len(apps) {
-								return layout.Dimensions{}
-							}
-							return layout.Inset{Right: choose(col < cols-1, unit.Dp(12), unit.Dp(0)), Bottom: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.discoveryTile(gtx, apps[index], flat) })
-						}))
-					}
-					return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, children...)
-				}))
-			}
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
-		}),
+	button := marketButton{theme: a.theme, plaque: all, text: "See all " + s.all, quiet: true, small: true, Inset: layout.Inset{Top: 5, Bottom: 5, Left: 10, Right: 10}}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.ruledSectionHead(gtx, s.title, mark) }),
+		layout.Rigid(layout.Spacer{Width: 12}.Layout),
+		layout.Rigid(button.Layout),
 	)
+}
+
+func (a *App) appTiles(gtx layout.Context, apps []model.Application, flat bool) layout.Dimensions {
+	cols := choose(flat || gtx.Constraints.Max.X < gtx.Dp(800), 2, 3)
+	return cellGrid(gtx, cols, len(apps), func(gtx layout.Context, i int) layout.Dimensions { return a.discoveryTile(gtx, apps[i], flat) })
 }
 
 func (a *App) discoveryTile(gtx layout.Context, item model.Application, flat bool) layout.Dimensions {

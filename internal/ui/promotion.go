@@ -31,7 +31,7 @@ func (a *App) promotions() []promotion {
 				if e.Part != "" || e.Release.ID != id || len(e.Artwork()) == 0 {
 					continue
 				}
-				out = append(out, promotion{title: e.Name, description: e.Release.Summary, action: "Explore collection", id: "desktop:" + id, desktop: &e})
+				out = append(out, promotion{title: e.Name, description: e.Release.Summary, action: choose(a.cardAction(e) == cardInstalled, "View", a.cardAction(e).String()) + " " + e.Name, id: "desktop:" + id, desktop: &e})
 				break
 			}
 		}
@@ -267,6 +267,9 @@ func (a *App) renderPromotionalBanner(gtx layout.Context, items []promotion, gro
 		}
 	}
 	hovered := a.promoOpen.Hovered() || a.promoPrev.Hovered() || a.promoNext.Hovered() || a.promoPause.Hovered()
+	if p.desktop != nil {
+		hovered = hovered || a.desktopClickable("maker:banner:"+p.id).Hovered()
+	}
 	for i := range items {
 		hovered = hovered || a.promoDots[i].Hovered()
 	}
@@ -321,7 +324,19 @@ func (a *App) renderPromotionalBanner(gtx layout.Context, items []promotion, gro
 					layout.Rigid(layout.Spacer{Height: 12}.Layout),
 					layout.Rigid(label(a.theme, 14, p.description, colors.bright).Layout),
 					layout.Rigid(layout.Spacer{Height: 22}.Layout),
-					layout.Rigid(button(a.theme, &a.promoOpen, p.action, true).Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min.X = 0
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Rigid(button(a.theme, &a.promoOpen, p.action, true).Layout),
+							layout.Rigid(layout.Spacer{Width: 14}.Layout),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								if p.desktop == nil {
+									return layout.Dimensions{}
+								}
+								return a.makerLine(gtx, "banner:"+p.id, *p.desktop, colors.bright)
+							}),
+						)
+					}),
 				)
 			})
 		})

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image/color"
 	"strings"
 	"time"
 
@@ -106,7 +107,7 @@ func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 						button := marketButton{theme: a.theme, plaque: get, text: action.String(), primary: action == cardUpdate, quiet: action == cardInstalled, small: true, Inset: layout.Inset{Top: 6, Bottom: 6, Left: 12, Right: 12}}
 						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-								return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.makerLine(gtx, "card:"+e.ID(), e) })
+								return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.makerLine(gtx, "card:"+e.ID(), e, colors.subtle) })
 							}),
 							layout.Rigid(layout.Spacer{Width: 8}.Layout),
 							layout.Rigid(button.Layout),
@@ -120,10 +121,10 @@ func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 
 // makerLine is a maker's picture and name, and the way to their page if they
 // have one.
-func (a *App) makerLine(gtx layout.Context, id string, e desktopcatalog.Entry) layout.Dimensions {
+func (a *App) makerLine(gtx layout.Context, id string, e desktopcatalog.Entry, ink color.NRGBA) layout.Dimensions {
 	name, linked := a.maker(e)
 	if !linked {
-		l := label(a.theme, 12, name, colors.subtle)
+		l := label(a.theme, 12, name, ink)
 		l.MaxLines = 1
 		return l.Layout(gtx)
 	}
@@ -135,7 +136,6 @@ func (a *App) makerLine(gtx layout.Context, id string, e desktopcatalog.Entry) l
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.LabelOp("View submissions by " + name).Add(gtx.Ops)
 		pointer.CursorPointer.Add(gtx.Ops)
-		ink := colors.subtle
 		if lit(gtx, click) {
 			ink = colors.accent
 		}

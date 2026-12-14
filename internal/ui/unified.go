@@ -513,31 +513,6 @@ func (a *App) featuredDesktopEntries() []desktopcatalog.Entry {
 	return entries
 }
 
-func (a *App) desktopCollectionWithMark(gtx layout.Context, mark string) layout.Dimensions {
-	if !a.sourceChoices().Customisations {
-		return layout.Dimensions{}
-	}
-	entries := a.featuredDesktopEntries()
-	if len(entries) == 0 {
-		return layout.Dimensions{}
-	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return a.ruledSectionHead(gtx, "Featured subshells", mark)
-		}),
-		layout.Rigid(layout.Spacer{Height: 14}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			children := make([]layout.FlexChild, 0, len(entries))
-			for _, e := range entries {
-				children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.desktopTile(gtx, e) })
-				}))
-			}
-			return layout.Flex{}.Layout(gtx, children...)
-		}),
-	)
-}
-
 func (a *App) desktopEntryForReceipt(r desktopcatalog.Receipt) (desktopcatalog.Entry, bool) {
 	for _, e := range a.desktopEntries {
 		if r.Holds(e) && e.Part == "" {
@@ -1102,70 +1077,4 @@ func (a *App) installedReceiptTile(gtx layout.Context, item installedReceiptItem
 		})
 	}
 	return card(gtx)
-}
-
-func (a *App) componentDiscoveryWithMark(gtx layout.Context, mark string) layout.Dimensions {
-	if !a.sourceChoices().Customisations {
-		return layout.Dimensions{}
-	}
-	categories := make([]desktopcatalog.Category, 0, 6)
-	for _, c := range desktopcatalog.Categories {
-		switch c.ID {
-		case "bar", "colorscheme", "launcher", "desktopWidgets", "dock", "lockscreen":
-			categories = append(categories, c)
-		}
-	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return a.ruledSectionHead(gtx, "Popular categories", mark)
-		}),
-		layout.Rigid(layout.Spacer{Height: 14}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			cols := min(len(categories), max(2, gtx.Constraints.Max.X/gtx.Dp(132)))
-			rows := []layout.FlexChild{}
-			for row := 0; row < (len(categories)+cols-1)/cols; row++ {
-				rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					children := []layout.FlexChild{}
-					for col := 0; col < cols; col++ {
-						i := row*cols + col
-						children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-							if i >= len(categories) {
-								return layout.Dimensions{}
-							}
-							c := categories[i]
-							id := desktopPrefix + c.ID
-							if a.desktopButtons == nil {
-								a.desktopButtons = map[string]*kit.Click{}
-							}
-							click := a.desktopButtons["category:"+id]
-							if click == nil {
-								click = new(kit.Click)
-								a.desktopButtons["category:"+id] = click
-							}
-							if click.Clicked(gtx) {
-								a.navigate(id)
-							}
-							return layout.Inset{Right: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-									return a.hoverLift(gtx, "category:"+id, click, func(gtx layout.Context) layout.Dimensions {
-										return boxed(gtx, colors.surface2, colors.line, 14, func(gtx layout.Context) layout.Dimensions {
-											return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-												layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-													gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(27), gtx.Dp(27)))
-													return iconFor(id, false).Layout(gtx, colors.accent)
-												}),
-												layout.Rigid(layout.Spacer{Height: 10}.Layout),
-												layout.Rigid(label(a.theme, 13, c.Label, colors.bright).Layout))
-										})
-									})
-								})
-							})
-						}))
-					}
-					return layout.Flex{}.Layout(gtx, children...)
-				}))
-			}
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
-		}),
-	)
 }
