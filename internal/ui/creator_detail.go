@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"strings"
+	"slices"
 
 	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
@@ -27,17 +27,13 @@ type creatorItem struct {
 	entry            *desktopcatalog.Entry
 }
 
-func (a *App) creatorItems(p creatorProfile, query string) []creatorItem {
+func (a *App) creatorItems(p creatorProfile) []creatorItem {
 	var items []creatorItem
 	for _, app := range p.apps {
-		if query != "" && !strings.Contains(app.SearchText(), query) {
-			continue
-		}
 		app := app
 		items = append(items, creatorItem{key: "app:" + app.ID, group: "apps", name: app.Name, app: &app})
 	}
-	all := append(append([]desktopcatalog.Entry(nil), p.desktop...), p.components...)
-	for _, e := range desktopcatalog.Filter(all, "", query) {
+	for _, e := range slices.Concat(p.desktop, p.components) {
 		e := e
 		items = append(items, creatorItem{key: e.ID(), group: e.Category, name: e.Name, entry: &e})
 	}
@@ -119,7 +115,7 @@ func (a *App) creatorChip(gtx layout.Context, id, text string, count int, on boo
 	})
 }
 
-func (a *App) creatorDetail(gtx layout.Context, profiles []creatorProfile, query string) []layout.Widget {
+func (a *App) creatorDetail(gtx layout.Context, profiles []creatorProfile) []layout.Widget {
 	p := creatorProfile{name: a.creatorName}
 	for _, profile := range profiles {
 		if creatorKey(profile.name) == a.creatorSelected {
@@ -127,7 +123,7 @@ func (a *App) creatorDetail(gtx layout.Context, profiles []creatorProfile, query
 			break
 		}
 	}
-	items := a.creatorItems(p, query)
+	items := a.creatorItems(p)
 	counts := map[string]int{}
 	for _, it := range items {
 		counts[it.group]++

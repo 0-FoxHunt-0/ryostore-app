@@ -27,7 +27,8 @@ func TestCreatorFilterChipsFilter(t *testing.T) {
 		a.creatorPage(gtx)
 		r.Frame(&ops)
 	}
-	frame(); frame()
+	frame()
+	frame()
 	for y := 100; y < 200; y += 10 {
 		a.creatorFilter = ""
 		pt := f32.Pt(150, float32(y))
@@ -35,7 +36,8 @@ func TestCreatorFilterChipsFilter(t *testing.T) {
 		r.Queue(pointer.Event{Kind: pointer.Press, Position: pt, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary})
 		frame()
 		r.Queue(pointer.Event{Kind: pointer.Release, Position: pt, Source: pointer.Mouse})
-		frame(); frame()
+		frame()
+		frame()
 		if a.creatorFilter == "apps" {
 			return
 		}

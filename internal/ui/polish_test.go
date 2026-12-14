@@ -202,7 +202,7 @@ func TestNavigationGroupAnimationAndDesktopLayouts(t *testing.T) {
 		{Category: "barstyles", ID: "legacy-bar", Name: "Legacy Bar", Version: "0.1.0"},
 		{Category: "subshells", ID: "custom-unknown", Name: "Custom Local", Version: "0.1.0"},
 	}
-	prepared := a.prepareInstalledReceipts("")
+	prepared := a.prepareInstalledReceipts()
 	if len(prepared) != 5 || prepared[0].name != "Arcane" || prepared[4].name != "Legacy Bar" {
 		t.Fatalf("unexpected A-Z receipt sort: %+v", prepared)
 	}
@@ -223,7 +223,7 @@ func TestNavigationGroupAnimationAndDesktopLayouts(t *testing.T) {
 		t.Fatalf("expected legacy/other buckets, got %+v / %+v", byID["legacy-bar"], byID["custom-unknown"])
 	}
 	a.installedDesktopReverse = true
-	rev := a.prepareInstalledReceipts("")
+	rev := a.prepareInstalledReceipts()
 	if rev[0].name != "Legacy Bar" || rev[4].name != "Arcane" {
 		t.Fatalf("unexpected Z-A receipt sort: %+v", rev)
 	}

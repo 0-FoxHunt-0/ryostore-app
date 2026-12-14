@@ -2,7 +2,6 @@ package ui
 
 import (
 	"image"
-	"strings"
 	"time"
 
 	"gioui.org/io/semantic"
@@ -332,6 +331,9 @@ func (a *App) renderPromotionalBanner(gtx layout.Context, items []promotion, gro
 	})
 }
 
+// communityApps are independent projects by people who work on Ryoku.
+var communityApps = []string{"community:tendril", "community:valen"}
+
 func (a *App) communityPromotions() []promotion {
 	if a.view != viewBrowse || a.source != "nix-flake" || !a.sourceChoices().Apps {
 		return nil
@@ -339,12 +341,8 @@ func (a *App) communityPromotions() []promotion {
 	if a.category != "" && a.category != "All" && a.category != "Ryoku" {
 		return nil
 	}
-	query := strings.ToLower(strings.TrimSpace(a.query.Text()))
 	var items []promotion
-	for _, app := range a.curatedApps([]string{"community:tendril", "community:valen"}) {
-		if !strings.Contains(app.SearchText(), query) {
-			continue
-		}
+	for _, app := range a.curatedApps(communityApps) {
 		items = append(items, promotion{title: app.Name, description: app.Summary, action: "View application", id: app.ID, app: &app})
 	}
 	return items

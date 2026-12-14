@@ -351,11 +351,6 @@ func (a *App) creatorActions(gtx layout.Context, p creatorProfile, open *kit.Pla
 func (a *App) creatorPage(gtx layout.Context) layout.Dimensions {
 	a.creatorList.Axis = layout.Vertical
 	profiles := a.creatorProfiles()
-	query := strings.ToLower(strings.TrimSpace(a.query.Text()))
-	if a.lastQuery != query {
-		a.creatorList.Position = layout.Position{}
-		a.lastQuery = query
-	}
 	var rows []layout.Widget
 	if a.creatorSelected == "" {
 		items := 0
@@ -366,14 +361,8 @@ func (a *App) creatorPage(gtx layout.Context) layout.Dimensions {
 			return a.pageHead(gtx, pageFacts{count: plural(len(profiles), "creator") + "  ·  " + plural(items, "item")})
 		})
 		cols := max(1, min(4, gtx.Constraints.Max.X/gtx.Dp(220)))
-		var shown []creatorProfile
-		for _, p := range profiles {
-			if query == "" || strings.Contains(creatorKey(p.name), query) {
-				shown = append(shown, p)
-			}
-		}
-		for start := 0; start < len(shown); start += cols {
-			batch := shown[start:min(start+cols, len(shown))]
+		for start := 0; start < len(profiles); start += cols {
+			batch := profiles[start:min(start+cols, len(profiles))]
 			rows = append(rows, func(gtx layout.Context) layout.Dimensions {
 				children := make([]layout.FlexChild, 0, cols)
 				for i := 0; i < cols; i++ {
@@ -389,10 +378,12 @@ func (a *App) creatorPage(gtx layout.Context) layout.Dimensions {
 			})
 		}
 		if len(rows) == 1 {
-			rows = append(rows, func(gtx layout.Context) layout.Dimensions { return a.empty(gtx, "No creators", "Try another name.") })
+			rows = append(rows, func(gtx layout.Context) layout.Dimensions {
+				return a.empty(gtx, "No creators yet", "Submit something and your name is the first one here.")
+			})
 		}
 	} else {
-		rows = a.creatorDetail(gtx, profiles, query)
+		rows = a.creatorDetail(gtx, profiles)
 	}
 	return a.scrollList(gtx, &a.creatorList, len(rows), func(gtx layout.Context, i int) layout.Dimensions {
 		return layout.Inset{Bottom: unit.Dp(10)}.Layout(gtx, rows[i])

@@ -36,12 +36,11 @@ func officialSource(v model.Variant) bool {
 
 func TestOfficialSearchUsesHyperionProvider(t *testing.T) {
 	a := storefrontFixture(t)
-	a.query.SetText("Ryotunes")
-	a.ensureDiscoverCache()
-	if len(a.discoverApps) == 0 || a.discoverApps[0].ID != "ryoku:ryotunes" {
+	found := a.search("Ryotunes").apps
+	if len(found) == 0 || found[0].ID != "ryoku:ryotunes" {
 		t.Fatal("official name match was not surfaced")
 	}
-	for _, variants := range a.discoverApps[0].Variants {
+	for _, variants := range found[0].Variants {
 		for _, v := range variants {
 			if !officialSource(v) {
 				t.Fatal("search offered a legacy provider")

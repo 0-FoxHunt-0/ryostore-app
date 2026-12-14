@@ -446,6 +446,8 @@ func (a *App) shortcuts(gtx layout.Context) {
 		case key.NameReturn:
 			if a.view == viewWelcome {
 				a.advanceOnboarding()
+			} else if a.searching() {
+				a.openBestResult(gtx.Now)
 			} else if a.view == viewBrowse {
 				a.ensureDiscoverCache()
 				if len(a.discoverApps) > 0 {
@@ -487,6 +489,10 @@ func (a *App) shortcuts(gtx layout.Context) {
 				continue
 			}
 			a.sourcesOpen = false
+			if a.searching() {
+				a.query.SetText("")
+				gtx.Execute(op.InvalidateCmd{})
+			}
 			a.desktopSelected = ""
 			if a.selectedID != "" {
 				a.selectedID = ""

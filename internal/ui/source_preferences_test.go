@@ -98,8 +98,6 @@ func TestSourceChoicesHideInstalledCategories(t *testing.T) {
 				t.Fatal("official app availability incorrectly depends on Nixpkgs toggle")
 			}
 			a.view, a.source, a.category = viewBrowse, sourceAll, "All"
-			a.query.SetText("visibility-")
-			a.ensureDiscoverCache()
 			want := 0
 			if next.Flatpak {
 				want++
@@ -110,13 +108,11 @@ func TestSourceChoicesHideInstalledCategories(t *testing.T) {
 			if next.Flatpak || next.Nix {
 				want++
 			}
-			if len(a.discoverApps) != want || a.discoverCount != want {
-				t.Fatalf("search results/count %d/%d want %d", len(a.discoverApps), a.discoverCount, want)
+			if got := len(a.search("visibility-").apps); got != want {
+				t.Fatalf("%d search results, want %d", got, want)
 			}
-			a.query.SetText("Ryotunes")
-			a.ensureDiscoverCache()
 			found := false
-			for _, app := range a.discoverApps {
+			for _, app := range a.search("Ryotunes").apps {
 				if app.ID == official.ID {
 					found = true
 				}

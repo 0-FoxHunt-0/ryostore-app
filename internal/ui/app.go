@@ -141,7 +141,10 @@ type App struct {
 	chipRows                                       map[string]*chipRow
 	methodMotion                                   map[string]*anim.Tween
 	sidebarWidthMotion                             anim.Tween
-	searchFocusMotion                              anim.Tween
+	searchList                                     layout.List
+	searchOpen                                     [3]bool
+	found                                          searchResult
+	foundFor                                       string
 	sourcePopoverMotion                            time.Time
 	appDetailMotionStart                           time.Time
 	appRailList                                    layout.List
@@ -666,76 +669,11 @@ func (a *App) layout(gtx layout.Context) layout.Dimensions {
 	return dims
 }
 
-func (a *App) searchBox(gtx layout.Context) layout.Dimensions {
-	hint := "Search applications"
-	if a.view == viewCreators {
-		hint = "Search creators"
-		if a.creatorSelected != "" {
-			hint = "Search submissions"
-		}
-	}
-	if a.view != viewCreators && (isDesktopView(a.view) || !a.softwareEnabled()) {
-		hint = "Search customisation"
-	}
-	if !engraved() {
-		a.query.Placeholder, a.query.Hint = hint, "Ctrl+F"
-		return a.query.Layout(gtx, sharedTheme)
-	}
-	a.searchFocusMotion.Duration = 180 * time.Millisecond
-	a.searchFocusMotion.Ease = ease
-	focusTarget := float32(0)
-	if gtx.Focused(&a.query.Editor) {
-		focusTarget = 1
-	}
-	a.searchFocusMotion.Set(gtx, focusTarget)
-	fp := focusTarget
-	if !a.motionReduced() {
-		fp = a.searchFocusMotion.Value(gtx)
-	}
-	border := blendColor(colors.line, colors.accent, float64(fp))
-	iconColor := blendColor(colors.dim, colors.accent, float64(fp))
-	return boxed(gtx, colors.surface, border, unit.Dp(8), func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				side := gtx.Dp(16)
-				gtx.Constraints = layout.Exact(image.Pt(side, side))
-				return navIcon(gtx, "search", iconColor)
-			}),
-			layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				ed := material.Editor(a.theme, &a.query.Editor, hint)
-				ed.TextSize = unit.Sp(13)
-				ed.Color = colors.bright
-				ed.HintColor = colors.dim
-				ed.SelectionColor = withAlpha(colors.accent, 90)
-				return ed.Layout(gtx)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if gtx.Focused(&a.query.Editor) || strings.TrimSpace(a.query.Text()) != "" {
-					return layout.Dimensions{}
-				}
-				return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return statusBadge(gtx, a.theme, "Ctrl+F", colors.dim, colors.surface2)
-				})
-			}),
-		)
-	})
-}
-
 func (a *App) framedSheet(gtx layout.Context) layout.Dimensions {
 	if !a.viewEnabled(a.view) {
 		a.navigate(a.landingView())
 	}
-	if a.marketplaceEnabled() && a.query.Text() != a.lastQuery && strings.TrimSpace(a.query.Text()) != "" && a.view != viewBrowse && a.view != viewCreators && !isDesktopView(a.view) {
-		if a.softwareEnabled() {
-			a.view = viewBrowse
-		} else {
-			a.view = desktopPrefix + "all"
-		}
-		a.desktopSelected = ""
-		a.selectedID = ""
-		a.list.Position = layout.Position{}
-	}
+	a.followSearch()
 	return kit.Pane{Kind: kit.PanePage}.Layout(gtx, sharedTheme, func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Max
 		if engraved() {
@@ -796,7 +734,7 @@ func (a *App) engraveSheet(gtx layout.Context, size image.Point) {
 }
 
 func (a *App) ensureDiscoverCache() {
-	key := fmt.Sprintf("%d\x00%s\x00%s\x00%s", a.catalogEpoch, a.source, a.category, a.query.Text()+fmt.Sprint(a.advanced.Value)+a.view)
+	key := fmt.Sprintf("%d\x00%s\x00%s\x00%s", a.catalogEpoch, a.source, a.category, fmt.Sprint(a.advanced.Value)+a.view)
 	if key == a.discoverCacheKey {
 		return
 	}
@@ -804,10 +742,10 @@ func (a *App) ensureDiscoverCache() {
 	if a.source == sourceAll {
 		providers = a.browseProviders()
 	}
-	curated := a.view != viewBrowse && strings.TrimSpace(a.query.Text()) == "" && a.source == sourceAll && a.category == "All"
+	curated := a.view != viewBrowse && a.source == sourceAll && a.category == "All"
 	result := catalog.BrowseResult{Categories: []string{"All"}}
 	if a.source != "nix-flake" && a.sourceEnabled(a.source) {
-		result = a.catalog.BrowseFilteredFor(a.selected, a.query.Text(), a.category, providers, curated, func(item model.Application) bool {
+		result = a.catalog.BrowseFilteredFor(a.selected, "", a.category, providers, curated, func(item model.Application) bool {
 			return item.Ecosystem == nil && a.softwareVisible(item)
 		})
 	}
@@ -815,13 +753,8 @@ func (a *App) ensureDiscoverCache() {
 	a.discoverApps = result.Apps
 	if a.sourceChoices().Apps && (a.source == sourceAll || a.source == "nix-flake") {
 		var official []model.Application
-		q := strings.ToLower(strings.TrimSpace(a.query.Text()))
 		if a.category == "All" || a.category == "Ryoku" || a.category == "" {
-			for _, item := range catalog.RyokuApplications() {
-				if strings.Contains(item.SearchText(), q) {
-					official = append(official, item)
-				}
-			}
+			official = catalog.RyokuApplications()
 		}
 		a.discoverApps = append(official, a.discoverApps...)
 		result.Count += len(official)
@@ -834,24 +767,35 @@ func (a *App) ensureDiscoverCache() {
 }
 
 func (a *App) invalidateDiscoverCache() {
-	a.discoverCacheKey = ""
+	a.discoverCacheKey, a.foundFor, a.arrangedKey = "", "", ""
 }
 
 func (a *App) body(gtx layout.Context) layout.Dimensions {
 	if !a.viewEnabled(a.view) {
 		a.navigate(a.landingView())
 	}
-	if a.view == "desktop:installed" {
-		return a.desktopInstalled(gtx)
+	if a.searching() {
+		return a.searchPage(gtx)
 	}
-	if isDesktopView(a.view) || (a.view == viewCreators && a.desktopSelected != "") {
-		return a.desktopPage(gtx)
+	if a.desktopSelected != "" && a.sourceChoices().Customisations {
+		for _, e := range a.desktopEntries {
+			if e.ID() == a.desktopSelected {
+				return a.desktopDetail(gtx, e)
+			}
+		}
+		a.desktopSelected = ""
 	}
 	if a.selectedID != "" {
 		if item, ok := a.catalog.App(a.selectedID); ok && a.softwareVisible(item) {
 			return a.detail(gtx, item)
 		}
 		a.selectedID = ""
+	}
+	if a.view == "desktop:installed" {
+		return a.desktopInstalled(gtx)
+	}
+	if isDesktopView(a.view) {
+		return a.desktopPage(gtx)
 	}
 	switch a.view {
 	case viewCreators:
@@ -1025,7 +969,7 @@ func (a *App) openDetail(item model.Application) {
 	if !a.softwareVisible(item) {
 		return
 	}
-	a.selectedID = item.ID
+	a.selectedID, a.desktopSelected = item.ID, ""
 	a.galleryIndex = 0
 	a.galleryFrom = 0
 	a.galleryMotionStart = time.Time{}

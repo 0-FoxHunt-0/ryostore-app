@@ -155,7 +155,7 @@ type pageFacts struct {
 // breadcrumb is where the page is in the tree, over Lithic's ruler, whose mark
 // shows how far down the page is read.
 func (a *App) breadcrumb(gtx layout.Context) layout.Dimensions {
-	if a.selectedID != "" || a.desktopSelected != "" || a.view == viewPreferences {
+	if a.selectedID != "" || a.desktopSelected != "" || a.view == viewPreferences && !a.searching() {
 		return layout.Dimensions{}
 	}
 	meta := a.currentSheetMeta()

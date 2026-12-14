@@ -45,11 +45,9 @@ func TestCommunityPromotionsScope(t *testing.T) {
 			t.Fatalf("official catalogue contains community project: %s", item.ID)
 		}
 	}
-	a.query.SetText("Valen")
-	if got := a.communityPromotions(); len(got) != 1 || got[0].id != "community:valen" {
-		t.Fatalf("query did not filter community footer: %+v", got)
+	if got := a.search("Valen").apps; len(got) == 0 || got[0].ID != "community:valen" {
+		t.Fatalf("a search does not find a community project: %+v", got)
 	}
-	a.query.SetText("")
 	a.source = sourceAll
 	if len(a.communityPromotions()) != 0 {
 		t.Fatal("community footer leaked into Browse all")

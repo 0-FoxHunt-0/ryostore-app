@@ -75,6 +75,8 @@ func (a *App) currentSheetMeta() sheetPageMeta {
 	var meta sheetPageMeta
 	folder, row, ok := a.openRow()
 	switch {
+	case a.searching():
+		return sheetPageMeta{where: "Search"}
 	case a.view == viewPreferences:
 		meta = sheetPageMeta{number: "07", where: "Settings", gloss: "設定"}
 	case !ok:
@@ -109,6 +111,8 @@ func (a *App) currentSheetMeta() sheetPageMeta {
 func (a *App) sheetScrollProgress() float32 {
 	var pos layout.Position
 	switch {
+	case a.searching():
+		pos = a.searchList.Position
 	case a.desktopSelected != "":
 		pos = a.desktopDetailList.Position
 	case a.view == "desktop:installed" || isDesktopView(a.view):

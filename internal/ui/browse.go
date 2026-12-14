@@ -17,10 +17,6 @@ import (
 )
 
 func (a *App) browse(gtx layout.Context) layout.Dimensions {
-	if a.query.Text() != a.lastQuery {
-		a.lastQuery = a.query.Text()
-		a.list.Position = layout.Position{}
-	}
 	a.ensureDiscoverCache()
 	facts := pageFacts{count: thousands(a.discoverCount) + choose(a.discoverCount == 1, " app", " apps"), controls: []layout.Widget{a.sourcesButton, a.categoryMenu()}}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

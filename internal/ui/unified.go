@@ -91,21 +91,9 @@ func (a *App) desktopPage(gtx layout.Context) layout.Dimensions {
 	if !a.sourceChoices().Customisations {
 		return layout.Dimensions{}
 	}
-	if a.desktopSelected != "" {
-		for _, entry := range a.desktopEntries {
-			if entry.ID() == a.desktopSelected {
-				return a.desktopDetail(gtx, entry)
-			}
-		}
-		a.desktopSelected = ""
-	}
 	category := strings.TrimPrefix(a.view, desktopPrefix)
 	if category == "all" {
 		category = ""
-	}
-	if a.lastQuery != a.query.Text() {
-		a.desktopList.Position = layout.Position{}
-		a.lastQuery = a.query.Text()
 	}
 	entries := a.arrangedEntries(category)
 	facts := pageFacts{count: itemCount(entries, len(a.arrangedMakers)), controls: a.makerMenus()}
@@ -113,10 +101,10 @@ func (a *App) desktopPage(gtx layout.Context) layout.Dimensions {
 		facts.art = &entries[0]
 	}
 	if len(entries) == 0 {
-		if category == "rice" && strings.TrimSpace(a.query.Text()) == "" {
+		if category == "rice" {
 			return a.headedEmpty(gtx, pageFacts{}, "No rices yet", "Share yours from Ryogami: open your rice and press Submit to the Store.")
 		}
-		return a.headedEmpty(gtx, facts, "No matches", "Try another name.")
+		return a.headedEmpty(gtx, facts, "Nothing here yet", "Look in another category.")
 	}
 	cols := max(1, min(3, gtx.Constraints.Max.X/gtx.Dp(270)))
 	return a.headed(gtx, &a.desktopList, facts, (len(entries)+cols-1)/cols, func(gtx layout.Context, row int) layout.Dimensions {
@@ -142,9 +130,9 @@ func (a *App) desktopPage(gtx layout.Context) layout.Dimensions {
 // arrangedEntries are a category's items as the page's menus ask for them, and
 // arrangedMakers everyone who made one. Both are kept until something changes.
 func (a *App) arrangedEntries(category string) []desktopcatalog.Entry {
-	key := fmt.Sprint(a.catalogEpoch, len(a.desktopEntries), category, "\x00", a.query.Text(), "\x00", a.pageMaker, a.pageOrder)
+	key := fmt.Sprint(a.catalogEpoch, len(a.desktopEntries), category, "\x00", a.pageMaker, a.pageOrder)
 	if key != a.arrangedKey {
-		all := desktopcatalog.BrowseFilter(a.desktopEntries, category, a.query.Text())
+		all := desktopcatalog.BrowseFilter(a.desktopEntries, category, "")
 		a.arrangedKey, a.arrangedMakers, a.arranged = key, makersOf(all), arrange(all, a.pageMaker, a.pageOrder)
 	}
 	return a.arranged
@@ -175,10 +163,7 @@ func (a *App) openDesktopEntry(e desktopcatalog.Entry, now time.Time) {
 	if !a.sourceChoices().Customisations {
 		return
 	}
-	if a.view != viewCreators && (!isDesktopView(a.view) || a.view == "desktop:installed") {
-		a.navigate(desktopPrefix + e.Category)
-	}
-	a.desktopSelected = e.ID()
+	a.desktopSelected, a.selectedID = e.ID(), ""
 	a.desktopDetailList.Position = layout.Position{}
 	a.galleryIndex = 0
 	a.galleryFrom = 0
@@ -709,18 +694,10 @@ func (a *App) classifyReceipt(r desktopcatalog.Receipt) installedReceiptItem {
 	}
 }
 
-func (a *App) prepareInstalledReceipts(query string) []installedReceiptItem {
-	q := strings.ToLower(strings.TrimSpace(query))
+func (a *App) prepareInstalledReceipts() []installedReceiptItem {
 	items := make([]installedReceiptItem, 0, len(a.desktopReceipts))
 	for _, r := range a.desktopReceipts {
-		item := a.classifyReceipt(r)
-		if q != "" {
-			haystack := strings.ToLower(item.name + " " + r.ID + " " + r.Source + " " + r.Category + " " + item.entry.Release.Author + " " + strings.Join(item.partLabels, " "))
-			if !strings.Contains(haystack, q) {
-				continue
-			}
-		}
-		items = append(items, item)
+		items = append(items, a.classifyReceipt(r))
 	}
 	sort.Slice(items, func(i, j int) bool {
 		aName := strings.ToLower(items[i].name)
@@ -910,11 +887,7 @@ func (a *App) desktopInstalled(gtx layout.Context) layout.Dimensions {
 	if a.receiptRefresh.Clicked(gtx) {
 		a.desktopReceipts, a.receiptProblems = desktopcatalog.ReadReceipts(desktopcatalog.StoreStateRoot())
 	}
-	if a.lastQuery != a.query.Text() {
-		a.desktopList.Position = layout.Position{}
-		a.lastQuery = a.query.Text()
-	}
-	allItems := a.prepareInstalledReceipts(a.query.Text())
+	allItems := a.prepareInstalledReceipts()
 	counts := map[string]int{}
 	for _, item := range allItems {
 		if item.hasUpdate {
@@ -978,9 +951,6 @@ func (a *App) desktopInstalled(gtx layout.Context) layout.Dimensions {
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			if len(a.desktopReceipts) == 0 {
 				return a.empty(gtx, "No existing component receipts", "Installed components will appear here.")
-			}
-			if len(allItems) == 0 {
-				return a.empty(gtx, "No matches", "Try another name.")
 			}
 			cols := max(1, min(3, gtx.Constraints.Max.X/gtx.Dp(270)))
 			var rows []layout.Widget
