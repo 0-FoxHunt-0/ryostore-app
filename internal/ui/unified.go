@@ -106,24 +106,9 @@ func (a *App) desktopPage(gtx layout.Context) layout.Dimensions {
 		}
 		return a.headedEmpty(gtx, facts, "Nothing here yet", "Look in another category.")
 	}
-	cols := max(1, min(3, gtx.Constraints.Max.X/gtx.Dp(270)))
+	cols := tileColumns(gtx)
 	return a.headed(gtx, &a.desktopList, facts, (len(entries)+cols-1)/cols, func(gtx layout.Context, row int) layout.Dimensions {
-		gtx.Constraints.Min.Y = 0
-		children := make([]layout.FlexChild, 0, cols)
-		for col := 0; col < cols; col++ {
-			i := row*cols + col
-			children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				if i >= len(entries) {
-					return layout.Dimensions{Size: image.Pt(gtx.Constraints.Min.X, 0)}
-				}
-				return layout.Inset{Right: 10, Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return a.staggerReveal(gtx, a.motionStart, i, 0, 16, 280*time.Millisecond, 32*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
-						return a.desktopTile(gtx, entries[i])
-					})
-				})
-			}))
-		}
-		return layout.Flex{}.Layout(gtx, children...)
+		return a.tileRow(gtx, entries, cols, row*cols)
 	})
 }
 
@@ -174,59 +159,6 @@ func (a *App) openDesktopEntry(e desktopcatalog.Entry, now time.Time) {
 	if a.win != nil {
 		a.win.Invalidate()
 	}
-}
-
-func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dimensions {
-	click := a.desktopClickable(e.ID())
-	if click.Clicked(gtx) {
-		a.openDesktopEntry(e, gtx.Now)
-		gtx.Execute(op.InvalidateCmd{})
-	}
-	border := mediaBorder()
-	if lit(gtx, click) {
-		border = colors.accent
-	}
-	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return a.hoverLift(gtx, "tile:"+e.ID(), click, func(gtx layout.Context) layout.Dimensions {
-			return mediaSurface(gtx, colors.surface, border, func(gtx layout.Context) layout.Dimensions {
-				info := e.Release.Version
-				if e.Part != "" {
-					info = e.Release.Name + " · " + info
-				} else if e.Release.Metadata.ComponentsOnly {
-					info += " · Component collection"
-				}
-				held := ""
-				for _, r := range a.desktopReceipts {
-					if r.Holds(e) {
-						held = r.Label()
-						break
-					}
-				}
-				if held != "" && !engraved() {
-					// one line for all, so a row of cards keeps one height
-					info, held = info+" · "+held, ""
-				}
-				infoLabel := label(a.theme, 11, info, colors.subtle)
-				infoLabel.MaxLines = 1
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return a.desktopArtwork(gtx, e, unit.Dp(float32(gtx.Constraints.Max.X)/max(gtx.Metric.PxPerDp, 1)*0.5625), 0)
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(heading(a.theme, 16, e.Name, colors.bright).Layout), layout.Rigid(layout.Spacer{Height: 4}.Layout), layout.Rigid(infoLabel.Layout))
-						})
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if held == "" {
-							return layout.Dimensions{}
-						}
-						return layout.Inset{Left: 12, Right: 12, Bottom: 12}.Layout(gtx, label(a.theme, 11, held, colors.subtle).Layout)
-					}),
-				)
-			})
-		})
-	})
 }
 
 func (a *App) desktopClickable(key string) *kit.Click {

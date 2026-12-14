@@ -78,8 +78,8 @@ func (a *App) tree() []treeFolder {
 		installed, view = installed+a.visibleInstalledCount(false), viewInstalled
 	}
 	library := []treeRowSpec{{id: viewInstalled, view: view, title: "Installed", count: orHidden(installed)}}
-	if a.softwareEnabled() {
-		updates := a.visibleInstalledCount(true)
+	if a.viewEnabled(viewUpdates) {
+		updates := a.visibleInstalledCount(true) + len(a.desktopUpdates())
 		library = append(library, treeRowSpec{id: viewUpdates, view: viewUpdates, title: "Updates", count: orHidden(updates), lit: updates > 0})
 	}
 	add("library", "06", "Library", "書庫", library)
@@ -111,17 +111,39 @@ func (a *App) categoryRows(ids []string) []treeRowSpec {
 	return rows
 }
 
-// categoryCounts is asked for several times a frame and only changes with the
-// catalogue.
 func (a *App) categoryCounts() map[string]int {
+	a.countEntries()
+	return a.entryCounts
+}
+
+// pictured is the entry whose picture stands for e: a part without one shows
+// the desktop it comes from.
+func (a *App) pictured(e desktopcatalog.Entry) desktopcatalog.Entry {
+	if len(e.Artwork()) == 0 {
+		a.countEntries()
+		if whole, ok := a.wholeEntries[e.ProductCategory()+"/"+e.Release.ID]; ok {
+			return whole
+		}
+	}
+	return e
+}
+
+// countEntries keeps what is asked for many times a frame and only changes with
+// the catalogue.
+func (a *App) countEntries() {
 	same := len(a.countedEntries) == len(a.desktopEntries) && (len(a.desktopEntries) == 0 || &a.countedEntries[0] == &a.desktopEntries[0])
 	if a.entryCounts == nil || !same {
 		a.entryCounts, a.countedEntries = map[string]int{}, a.desktopEntries
 		for _, e := range desktopcatalog.BrowseFilter(a.desktopEntries, "", "") {
 			a.entryCounts[e.Category]++
 		}
+		a.wholeEntries = map[string]desktopcatalog.Entry{}
+		for _, e := range a.desktopEntries {
+			if e.Part == "" {
+				a.wholeEntries[e.ProductCategory()+"/"+e.Release.ID] = e
+			}
+		}
 	}
-	return a.entryCounts
 }
 
 // openRow is the tree's row for the page on show. Discover has no row but is in

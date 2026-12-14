@@ -20,6 +20,8 @@ type marketButton struct {
 	plaque  *kit.Plaque
 	text    string
 	primary bool
+	// quiet is for a state that asks for nothing
+	quiet bool
 	// small is the height of a button in a row or a card; Lithic has one height
 	small bool
 	// busy turns the button into its own progress mark outside Lithic
@@ -50,6 +52,8 @@ func (b marketButton) Layout(gtx layout.Context) layout.Dimensions {
 		p.Kind, p.Small, p.Busy = kit.PlaqueTonal, b.small, b.busy
 		if paint := &sharedTheme.Spec().Paint; b.primary {
 			p.Kind = kit.PlaqueGold
+		} else if b.quiet {
+			p.Kind = kit.PlaqueQuiet
 		} else if sharedTheme.R.Paint(paint.ButtonTonal) == sharedTheme.R.Paint(paint.Card) {
 			// the card's own tone would leave the button without an edge on it
 			p.Kind = kit.PlaqueLine
@@ -78,6 +82,8 @@ func (b marketButton) Layout(gtx layout.Context) layout.Dimensions {
 	bg, fg := colors.surface2, colors.bright
 	if b.primary {
 		bg, fg = colors.accent, colors.accentInk
+	} else if b.quiet {
+		bg, fg = colors.surface, colors.subtle
 	}
 	bg = blendColor(bg, fg, float64(h)*0.09)
 	border := colors.line

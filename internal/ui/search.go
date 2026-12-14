@@ -200,7 +200,7 @@ func (a *App) searchPage(gtx layout.Context) layout.Dimensions {
 		}
 		return a.empty(gtx, "Nothing found for “"+text+"”", hint)
 	}
-	wide := max(1, min(3, gtx.Constraints.Max.X/gtx.Dp(270)))
+	wide := tileColumns(gtx)
 	var rows []layout.Widget
 	group := func(at, n, cols int, cell func(gtx layout.Context, i int) layout.Dimensions) {
 		if n == 0 {
@@ -248,6 +248,7 @@ func (a *App) searchPage(gtx layout.Context) layout.Dimensions {
 
 // cellRow is one line of a grid of n cells, from the cell at start.
 func cellRow(gtx layout.Context, cols, start, n int, cell func(gtx layout.Context, i int) layout.Dimensions) layout.Dimensions {
+	gtx.Constraints.Min.Y = 0
 	children := make([]layout.FlexChild, cols)
 	for col := range children {
 		children[col] = layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {

@@ -93,6 +93,7 @@ type App struct {
 	desktopMessageBad                              bool
 	openFolder                                     string
 	entryCounts                                    map[string]int
+	wholeEntries                                   map[string]desktopcatalog.Entry
 	narrow, narrowRail                             bool
 	treeDismiss                                    kit.Click
 	countedEntries                                 []desktopcatalog.Entry

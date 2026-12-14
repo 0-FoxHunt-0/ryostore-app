@@ -223,6 +223,9 @@ type storeWindow struct {
 
 func newStoreWindow(a *App, size image.Point) *storeWindow {
 	a.reducedMotion.Value = true
+	for _, l := range []*layout.List{&a.list, &a.detailList, &a.desktopList, &a.desktopDetailList, &a.creatorList, &a.storefrontList} {
+		l.Axis = layout.Vertical
+	}
 	w := &storeWindow{a: a, size: size, now: time.Now()}
 	w.frames()
 	return w

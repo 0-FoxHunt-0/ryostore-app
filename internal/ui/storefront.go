@@ -221,7 +221,7 @@ func (a *App) navigate(view string) {
 	if a.narrow {
 		a.navigationExpanded = false
 	}
-	if view == viewInstalled || view == viewUpdates {
+	if a.softwareEnabled() && (view == viewInstalled || view == viewUpdates) {
 		a.startScan(view == viewUpdates)
 	}
 }

@@ -24,8 +24,10 @@ func (a *App) viewEnabled(view string) bool {
 	switch {
 	case view == viewDiscover:
 		return a.marketplaceEnabled()
-	case view == viewBrowse || view == viewInstalled || view == viewUpdates:
+	case view == viewBrowse || view == viewInstalled:
 		return a.softwareEnabled()
+	case view == viewUpdates:
+		return a.marketplaceEnabled()
 	case view == viewCreators:
 		c := a.sourceChoices()
 		return c.Customisations || c.Apps

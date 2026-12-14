@@ -66,7 +66,7 @@ func TestSourceChoicesHideInstalledCategories(t *testing.T) {
 				"look":          next.Customisations,
 				"apps":          software,
 				"library":       next.Customisations || software,
-				viewUpdates:     software,
+				viewUpdates:     next.Customisations || software,
 				"software:apps": next.Apps, "software:nix": next.Nix, "software:flatpak": next.Flatpak,
 				viewCreators: next.Customisations || next.Apps,
 			} {

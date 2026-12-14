@@ -10,6 +10,7 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/unit"
+	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/Ryoku-dev/ryostore-app/internal/provider"
 	"github.com/Ryoku-dev/ryostore-app/internal/service"
@@ -25,15 +26,21 @@ func (a *App) management(gtx layout.Context, updatesOnly bool) layout.Dimensions
 		}
 	}
 	items = a.visibleInstalled(items)
-	facts := pageFacts{controls: []layout.Widget{a.checkButton}}
-	if !updatesOnly {
-		facts.controls = append(a.installedSwitch(), a.checkButton)
+	var facts pageFacts
+	var tiles []desktopcatalog.Entry
+	if updatesOnly {
+		tiles = a.desktopUpdates()
+	} else {
+		facts.controls = a.installedSwitch()
 	}
-	if len(items) == 0 {
+	if a.softwareEnabled() {
+		facts.controls = append(facts.controls, a.checkButton)
+	}
+	if len(items)+len(tiles) == 0 {
 		if a.scanBusy {
 			return a.headedEmpty(gtx, facts, "Checking applications", "Reading installed sources without changing your packages.")
 		}
-		return a.headedEmpty(gtx, facts, choose(updatesOnly, "No updates found", "No managed applications found"), "Applications managed through supported sources appear here.")
+		return a.headedEmpty(gtx, facts, choose(updatesOnly, "Everything is up to date", "No apps installed from here"), choose(updatesOnly, "New versions of what you installed appear here.", "Apps you install from Ryostore appear here."))
 	}
 	var unique []service.Installed
 	seen := map[string]bool{}
@@ -43,8 +50,14 @@ func (a *App) management(gtx layout.Context, updatesOnly bool) layout.Dimensions
 			unique = append(unique, entry)
 		}
 	}
-	facts.count = plural(len(unique), choose(updatesOnly, "update", "app"))
-	return a.headed(gtx, &a.list, facts, len(unique), func(gtx layout.Context, index int) layout.Dimensions {
+	facts.count = plural(len(unique)+len(tiles), choose(updatesOnly, "update", "app"))
+	cols := tileColumns(gtx)
+	rows := (len(tiles) + cols - 1) / cols
+	return a.headed(gtx, &a.list, facts, rows+len(unique), func(gtx layout.Context, index int) layout.Dimensions {
+		if index < rows {
+			return a.tileRow(gtx, tiles, cols, index*cols)
+		}
+		index -= rows
 		return a.staggerReveal(gtx, a.motionStart, index, 0, 14, 260*time.Millisecond, 32*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
 			return a.managementRow(gtx, unique[index])
 		})

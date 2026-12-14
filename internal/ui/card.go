@@ -1,0 +1,180 @@
+package ui
+
+import (
+	"strings"
+	"time"
+
+	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+
+	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
+)
+
+type cardAction int
+
+const (
+	cardGet cardAction = iota
+	cardInstalled
+	cardUpdate
+)
+
+func (c cardAction) String() string { return [...]string{"Get", "Installed", "Update"}[c] }
+
+func (a *App) cardAction(e desktopcatalog.Entry) cardAction {
+	action := cardGet
+	for _, r := range a.desktopReceipts {
+		if !r.Holds(e) {
+			continue
+		}
+		if r.Source == "" && storeorigin.Newer(e.Release.Version, r.Version) {
+			return cardUpdate
+		}
+		action = cardInstalled
+	}
+	return action
+}
+
+// maker is who submitted an item, or else who its release names; only the first
+// has a page here.
+func (a *App) maker(e desktopcatalog.Entry) (name string, linked bool) {
+	if login := makerLogin(e); login != "" {
+		return login, true
+	}
+	return e.Release.Author, false
+}
+
+// partOf says what a part is: on its category's page where it comes from, and
+// anywhere else which kind it is.
+func (a *App) partOf(e desktopcatalog.Entry) string {
+	if e.Part == "" {
+		return ""
+	}
+	if a.view != desktopPrefix+e.Category || a.searching() {
+		return desktopViewLabel(desktopPrefix + e.Category)
+	}
+	if strings.Contains(strings.ToLower(e.Name), strings.ToLower(e.Release.Name)) {
+		return ""
+	}
+	return e.Release.Name
+}
+
+// desktopTile is the card of a desktop item. Its picture, its maker and its
+// button are three targets side by side, and none of them installs anything.
+func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dimensions {
+	click, get := a.desktopClickable(e.ID()), a.desktopPlaque("card:"+e.ID())
+	if click.Clicked(gtx) || get.Clicked(gtx) {
+		a.openDesktopEntry(e, gtx.Now)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	border := mediaBorder()
+	if lit(gtx, click) {
+		border = colors.accent
+	}
+	gtx.Constraints.Min.Y = 0
+	return a.hoverLift(gtx, "tile:"+e.ID(), click, func(gtx layout.Context) layout.Dimensions {
+		return mediaSurface(gtx, colors.surface, border, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						semantic.LabelOp(e.Name).Add(gtx.Ops)
+						pointer.CursorPointer.Add(gtx.Ops)
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return a.desktopArtwork(gtx, a.pictured(e), unit.Dp(float32(gtx.Constraints.Max.X)/max(gtx.Metric.PxPerDp, 1)*0.5625), 0)
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return layout.Inset{Top: 12, Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									name, part := heading(a.theme, 16, e.Name, colors.bright), label(a.theme, 11, a.partOf(e), colors.subtle)
+									name.MaxLines, part.MaxLines = 1, 1
+									return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+										layout.Flexed(1, name.Layout),
+										layout.Rigid(layout.Spacer{Width: 8}.Layout),
+										layout.Rigid(part.Layout),
+									)
+								})
+							}),
+						)
+					})
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: 8, Bottom: 10, Left: 12, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						action := a.cardAction(e)
+						button := marketButton{theme: a.theme, plaque: get, text: action.String(), primary: action == cardUpdate, quiet: action == cardInstalled, small: true, Inset: layout.Inset{Top: 6, Bottom: 6, Left: 12, Right: 12}}
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.makerLine(gtx, "card:"+e.ID(), e) })
+							}),
+							layout.Rigid(layout.Spacer{Width: 8}.Layout),
+							layout.Rigid(button.Layout),
+						)
+					})
+				}),
+			)
+		})
+	})
+}
+
+// makerLine is a maker's picture and name, and the way to their page if they
+// have one.
+func (a *App) makerLine(gtx layout.Context, id string, e desktopcatalog.Entry) layout.Dimensions {
+	name, linked := a.maker(e)
+	if !linked {
+		l := label(a.theme, 12, name, colors.subtle)
+		l.MaxLines = 1
+		return l.Layout(gtx)
+	}
+	click := a.desktopClickable("maker:" + id)
+	if click.Clicked(gtx) {
+		a.openCreator(name)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		semantic.LabelOp("View submissions by " + name).Add(gtx.Ops)
+		pointer.CursorPointer.Add(gtx.Ops)
+		ink := colors.subtle
+		if lit(gtx, click) {
+			ink = colors.accent
+		}
+		l := label(a.theme, 12, name, ink)
+		l.MaxLines = 1
+		return layout.Inset{Top: 4, Bottom: 4, Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.creatorAvatar(gtx, name, 20) }),
+				layout.Rigid(layout.Spacer{Width: 8}.Layout),
+				layout.Rigid(l.Layout),
+			)
+		})
+	})
+}
+
+// tileRow is one line of cards, from the card at start.
+func (a *App) tileRow(gtx layout.Context, entries []desktopcatalog.Entry, cols, start int) layout.Dimensions {
+	return cellRow(gtx, cols, start, len(entries), func(gtx layout.Context, i int) layout.Dimensions {
+		return a.staggerReveal(gtx, a.motionStart, i, 0, 16, 280*time.Millisecond, 32*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
+			return a.desktopTile(gtx, entries[i])
+		})
+	})
+}
+
+// tileColumns is how many cards stand side by side.
+func tileColumns(gtx layout.Context) int {
+	return max(1, min(3, gtx.Constraints.Max.X/gtx.Dp(270)))
+}
+
+// desktopUpdates are the installed items the catalogue has a newer version of.
+func (a *App) desktopUpdates() []desktopcatalog.Entry {
+	if !a.sourceChoices().Customisations {
+		return nil
+	}
+	var out []desktopcatalog.Entry
+	for _, r := range a.desktopReceipts {
+		if item := a.classifyReceipt(r); item.hasUpdate {
+			out = append(out, item.entry)
+		}
+	}
+	return out
+}
