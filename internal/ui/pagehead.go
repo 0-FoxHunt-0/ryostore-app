@@ -278,6 +278,7 @@ func (a *App) picker(p *kit.Picker, w unit.Dp, options []string, selected int, c
 	return func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Constraints{Min: image.Pt(gtx.Dp(w), 0), Max: image.Pt(gtx.Dp(w), gtx.Constraints.Max.Y)}
 		d := p.Layout(gtx, sharedTheme, "", options, selected)
+		a.menuOpen = a.menuOpen || p.Open()
 		if i, ok := p.Changed(gtx); ok {
 			chosen(i)
 			gtx.Execute(op.InvalidateCmd{})

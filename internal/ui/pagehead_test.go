@@ -3,11 +3,15 @@ package ui
 import (
 	"image"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"gioui.org/io/key"
+
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 func TestEverySubmissionHasItsDate(t *testing.T) {
@@ -113,5 +117,57 @@ func TestInstalledHoldsAppsAndDesktop(t *testing.T) {
 	w.frames()
 	if _, ok := w.find("Desktop"); ok {
 		t.Error("one kind of thing needs no switch")
+	}
+}
+
+func TestEscapeShutsAMenu(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		open func(a *App) *kit.Picker
+	}{
+		{"order", func(a *App) *kit.Picker { a.navigate(desktopPrefix + "subshells"); return &a.orderPicker }},
+		{"maker", func(a *App) *kit.Picker { a.navigate(desktopPrefix + "subshells"); return &a.makerPicker }},
+		{"category", func(a *App) *kit.Picker { a.navigate(viewBrowse); return &a.categoryPicker }},
+		{"creator", func(a *App) *kit.Picker { a.openCreator("aethctl"); return &a.creatorPicker }},
+	} {
+		a := treeFixture(t)
+		p := tc.open(a)
+		w := newStoreWindow(a, image.Pt(1280, 820))
+		view, creator := a.view, a.creatorSelected
+		p.Show()
+		w.frames()
+		w.press(key.NameEscape)
+		if p.Open() {
+			t.Errorf("%s: Escape left the menu open", tc.name)
+		}
+		if a.view != view || a.creatorSelected != creator {
+			t.Errorf("%s: Escape also left the page", tc.name)
+		}
+		// a menu left open on another page does not keep Escape for itself
+		p.Show()
+		w.frames()
+		a.navigate(viewDiscover)
+		a.query.SetText("glasspane")
+		w.frames()
+		w.press(key.NameEscape)
+		if a.searching() {
+			t.Errorf("%s: a menu out of sight swallowed Escape", tc.name)
+		}
+	}
+}
+
+func TestTheMakerMenuAndTheCountAgree(t *testing.T) {
+	a := treeFixture(t)
+	a.navigate(desktopPrefix + "subshells")
+	a.pageMaker = "dodo986"
+	w := newStoreWindow(a, image.Pt(1280, 820))
+	if words := strings.ToLower(w.labels()); !strings.Contains(words, "·  1 creator") {
+		t.Errorf("one maker's page counts others: %q", words)
+	}
+	a.pageMaker = "somebody who left"
+	a.catalogEpoch++
+	w.frames()
+	if a.pageMaker != "" || len(a.arranged) == 0 {
+		t.Errorf("a maker who is gone leaves %d items (%q)", len(a.arranged), a.pageMaker)
 	}
 }

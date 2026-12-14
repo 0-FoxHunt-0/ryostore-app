@@ -76,7 +76,7 @@ func (a *App) currentSheetMeta() sheetPageMeta {
 	folder, row, ok := a.openRow()
 	switch {
 	case a.searching():
-		return sheetPageMeta{where: "Search"}
+		return sheetPageMeta{where: "Search / “" + strings.TrimSpace(a.query.Text()) + "”"}
 	case a.view == viewPreferences:
 		meta = sheetPageMeta{number: "07", where: "Settings", gloss: "設定"}
 	case !ok:

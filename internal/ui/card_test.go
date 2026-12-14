@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"strings"
 	"testing"
 
 	"gioui.org/io/input"
@@ -158,5 +159,68 @@ func TestAPartWithoutAPictureShowsItsDesktop(t *testing.T) {
 	}
 	if shown == 0 {
 		t.Fatal("every part has a picture, so this tests nothing")
+	}
+}
+
+// Having one part of a desktop is not having the desktop: an update must stay
+// with the part, and the desktop is still there to get.
+func TestAPartIsNotTheWholeDesktop(t *testing.T) {
+	a := treeFixture(t)
+	arcane := wholeEntry(t, a, "arcane")
+	for _, r := range []desktopcatalog.Receipt{
+		{Category: "subshells", ID: "arcane", Name: "Arcane", Version: "0.0.1", Parts: []string{"launcher/arcane-grimoire"}},
+		{Category: "barstyles", ID: "arcane", Name: "Arcane", Version: "0.0.1"},
+	} {
+		a.desktopReceipts = []desktopcatalog.Receipt{r}
+		part := "launcher/arcane-grimoire"
+		if r.Category == "barstyles" {
+			part = "bar"
+		}
+		updates := a.desktopUpdates()
+		if len(updates) != 1 || updates[0].Part != part {
+			t.Fatalf("%s: the update is %+v, want the part %s", r.Category, updates, part)
+		}
+		if parts, err := desktopcatalog.InstallParts(updates[0]); err != nil || len(parts) != 1 || parts[0] != part {
+			t.Fatalf("%s: the update asks for %v (%v)", r.Category, parts, err)
+		}
+		if got := a.desktopAction(updates[0]); got.action != "Update" {
+			t.Errorf("%s: the part's page says %q", r.Category, got.action)
+		}
+		if got := a.cardAction(arcane); got != cardGet {
+			t.Errorf("%s: the desktop's card says %v", r.Category, got)
+		}
+		if got := a.desktopAction(arcane); got.action != "Install" || got.verb != "install" || !got.showRemove || !strings.Contains(got.message, "part") {
+			t.Errorf("%s: the desktop's page says %+v", r.Category, got)
+		}
+	}
+	// parts the catalogue dropped have nothing to update to
+	a.desktopReceipts = []desktopcatalog.Receipt{{Category: "subshells", ID: "arcane", Version: "0.0.1", Parts: []string{"dock/gone"}}}
+	if updates := a.desktopUpdates(); len(updates) != 0 {
+		t.Errorf("a part that is gone has an update: %v", updates[0].ID())
+	}
+	a.desktopReceipts = []desktopcatalog.Receipt{{Category: "subshells", ID: "arcane", Version: "0.0.1", Parts: []string{"bar", "desktop"}}}
+	if updates := a.desktopUpdates(); len(updates) != 1 || updates[0].Part != "" || a.cardAction(arcane) != cardUpdate {
+		t.Errorf("the whole desktop is not updated as a whole: %v", updates)
+	}
+}
+
+func TestAnUpdateIsListedOnce(t *testing.T) {
+	a := treeFixture(t)
+	a.desktopReceipts = []desktopcatalog.Receipt{
+		{Category: "barstyles", ID: "arcane", Version: "0.0.1"},
+		{Category: "subshells", ID: "arcane", Version: "0.0.1", Parts: []string{"bar"}},
+	}
+	if updates := a.desktopUpdates(); len(updates) != 1 {
+		t.Fatalf("%d updates for one bar", len(updates))
+	}
+}
+
+// Nobody's address belongs on a page.
+func TestAuthorsHaveNoAddress(t *testing.T) {
+	a := treeFixture(t)
+	for _, e := range a.desktopEntries {
+		if strings.Contains(e.Release.Author, "@") {
+			t.Errorf("%s shows %q", e.ID(), e.Release.Author)
+		}
 	}
 }

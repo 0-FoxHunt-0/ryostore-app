@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,7 +29,7 @@ func (c cardAction) String() string { return [...]string{"Get", "Installed", "Up
 func (a *App) cardAction(e desktopcatalog.Entry) cardAction {
 	action := cardGet
 	for _, r := range a.desktopReceipts {
-		if !r.Holds(e) {
+		if !r.HoldsAll(e) {
 			continue
 		}
 		if r.Source == "" && storeorigin.Newer(e.Release.Version, r.Version) {
@@ -172,7 +173,7 @@ func (a *App) desktopUpdates() []desktopcatalog.Entry {
 	}
 	var out []desktopcatalog.Entry
 	for _, r := range a.desktopReceipts {
-		if item := a.classifyReceipt(r); item.hasUpdate {
+		if item := a.classifyReceipt(r); item.hasUpdate && !slices.ContainsFunc(out, sameEntry(item.entry)) {
 			out = append(out, item.entry)
 		}
 	}

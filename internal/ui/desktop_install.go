@@ -74,7 +74,13 @@ func (a *App) desktopAction(e desktopcatalog.Entry) desktopActionState {
 		}
 		state.showRemove = desktopcatalog.CanRemove(e, a.desktopReceipts)
 		state.removeEnabled = state.showRemove && a.desktopJob == "" && !a.busy
-		if matched.Source == "" && storeorigin.Newer(matched.Version, e.Release.Version) {
+		if matched.Source == "" && !matched.HoldsAll(e) {
+			state.enabled = a.desktopJob == "" && a.sourceChoices().Customisations && !a.busy && !e.Release.DownloadPaused
+			state.message = "You have only part of " + e.Name + ". Install adds the rest, and Remove takes out the part you have."
+			if e.Release.DownloadPaused {
+				state.message = e.Release.DownloadPauseReason
+			}
+		} else if matched.Source == "" && storeorigin.Newer(matched.Version, e.Release.Version) {
 			state.action, state.verb = "Installed", ""
 			state.message = "Your installed version is newer than this catalogue."
 		} else if matched.Source == "" && matched.Version != e.Release.Version {

@@ -220,6 +220,7 @@ type storeWindow struct {
 	size   image.Point
 	router input.Router
 	now    time.Time
+	step   time.Duration
 }
 
 func newStoreWindow(a *App, size image.Point) *storeWindow {
@@ -231,7 +232,7 @@ func newStoreWindow(a *App, size image.Point) *storeWindow {
 	for _, app := range a.catalog.All() {
 		a.images[app.ID] = paint.NewImageOp(image.NewNRGBA(image.Rect(0, 0, 1, 1)))
 	}
-	w := &storeWindow{a: a, size: size, now: time.Now()}
+	w := &storeWindow{a: a, size: size, now: time.Now(), step: time.Second}
 	w.frames()
 	return w
 }
@@ -239,7 +240,7 @@ func newStoreWindow(a *App, size image.Point) *storeWindow {
 func (w *storeWindow) frames() {
 	for range 3 {
 		var ops op.Ops
-		w.now = w.now.Add(time.Second)
+		w.now = w.now.Add(w.step)
 		w.a.layout(layout.Context{Ops: &ops, Now: w.now, Source: w.router.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(w.size)})
 		w.router.Frame(&ops)
 	}

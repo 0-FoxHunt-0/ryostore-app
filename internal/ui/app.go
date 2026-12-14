@@ -157,14 +157,18 @@ type App struct {
 	pageMaker                                               string
 	pageOrder                                               itemOrder
 	makerPicker, orderPicker, categoryPicker, creatorPicker kit.Picker
-	installedKind                                           kit.Segmented
-	arranged                                                []desktopcatalog.Entry
-	arrangedMakers                                          []string
-	arrangedKey                                             string
-	desktopButtons                                          map[string]*kit.Click
-	desktopBack                                             kit.Plaque
-	setupCustom, setupApps, setupNix, setupFlatpak          widget.Bool
-	softwareStarted                                         map[model.ProviderKind]bool
+	// menuOpen is whether the last frame drew an open menu
+	menuOpen bool
+	// searchAsked waits for the search field to be drawn, to focus it
+	searchAsked                                    bool
+	installedKind                                  kit.Segmented
+	arranged                                       []desktopcatalog.Entry
+	arrangedMakers                                 []string
+	arrangedKey                                    string
+	desktopButtons                                 map[string]*kit.Click
+	desktopBack                                    kit.Plaque
+	setupCustom, setupApps, setupNix, setupFlatpak widget.Bool
+	softwareStarted                                map[model.ProviderKind]bool
 
 	skipWelcome        kit.Click
 	welcomeContinue    kit.Click
@@ -618,6 +622,7 @@ func (a *App) layout(gtx layout.Context) layout.Dimensions {
 	a.refreshTheme()
 	a.syncMotion()
 	a.shortcuts(gtx)
+	a.menuOpen = false
 	fill(gtx, colors.rail)
 	if a.view == viewWelcome {
 		fill(gtx, colors.bg)
@@ -625,6 +630,8 @@ func (a *App) layout(gtx layout.Context) layout.Dimensions {
 	}
 	a.narrow = gtx.Constraints.Max.X < gtx.Dp(900)
 	open := !a.collapsed && (!a.narrow || a.navigationExpanded)
+	a.searchAsked = a.searchAsked && open
+	a.followSearch()
 	targetWidth := choose[float32](open, 268, railWidth)
 	a.sidebarWidthMotion.Duration = took(260*time.Millisecond, sharedTheme.Spec().Motion.Spatial)
 	a.sidebarWidthMotion.Ease = ease
@@ -633,9 +640,12 @@ func (a *App) layout(gtx layout.Context) layout.Dimensions {
 	if !a.motionReduced() {
 		currentWidth = a.sidebarWidthMotion.Value(gtx)
 	}
-	over := a.narrow && currentWidth > railWidth
+	// a narrow window keeps its page and lays the tree over it, but someone
+	// searching has to see both
+	laid := a.narrow && !a.searching()
+	over := laid && currentWidth > railWidth
 	dims := layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-		layout.Rigid(layout.Spacer{Width: unit.Dp(choose(a.narrow, railWidth, currentWidth))}.Layout),
+		layout.Rigid(layout.Spacer{Width: unit.Dp(choose(laid, railWidth, currentWidth))}.Layout),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			gap := unit.Dp(8)
 			if !engraved() {
@@ -645,7 +655,6 @@ func (a *App) layout(gtx layout.Context) layout.Dimensions {
 		}),
 	)
 	if over {
-		// a narrow window keeps its page and lays the tree over it
 		if a.treeDismiss.Clicked(gtx) {
 			a.navigationExpanded = false
 		}
@@ -673,7 +682,6 @@ func (a *App) framedSheet(gtx layout.Context) layout.Dimensions {
 	if !a.viewEnabled(a.view) {
 		a.navigate(a.landingView())
 	}
-	a.followSearch()
 	return kit.Pane{Kind: kit.PanePage}.Layout(gtx, sharedTheme, func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Max
 		if engraved() {
@@ -970,6 +978,7 @@ func (a *App) openDetail(item model.Application) {
 		return
 	}
 	a.selectedID, a.desktopSelected = item.ID, ""
+	a.navigationExpanded = a.navigationExpanded && !a.narrow
 	a.galleryIndex = 0
 	a.galleryFrom = 0
 	a.galleryMotionStart = time.Time{}

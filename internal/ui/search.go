@@ -160,7 +160,6 @@ func (a *App) openBestResult(now time.Time) {
 	if found.ranks(q)[best] == 3 {
 		return
 	}
-	a.navigationExpanded = a.navigationExpanded && !a.narrow
 	switch best {
 	case 0:
 		a.openDesktopEntry(found.items[0], now)
@@ -185,6 +184,10 @@ func (a *App) searchBox(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	a.query.Placeholder, a.query.Hint = "Search Ryostore", "/"
+	if a.searchAsked {
+		a.searchAsked = false
+		a.query.Focus(gtx)
+	}
 	return a.query.Layout(gtx, sharedTheme)
 }
 

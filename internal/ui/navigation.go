@@ -15,6 +15,7 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/font"
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
@@ -391,19 +392,25 @@ func drawNavMark(gtx layout.Context, bounds image.Rectangle) {
 	}
 }
 
-// focusSearch opens the sidebar if it is shut and goes to the search field.
+// focusSearch opens the sidebar if it is shut and goes to the search field,
+// which is there to be focused only once the sidebar is wide enough.
 func (a *App) focusSearch(gtx layout.Context) {
 	if !a.marketplaceEnabled() {
 		return
 	}
 	a.collapsed, a.navigationExpanded = false, true
-	a.query.Focus(gtx)
+	a.searchAsked = true
 	gtx.Execute(op.InvalidateCmd{})
 }
 
 func (a *App) shortcuts(gtx layout.Context) {
+	filters := []event.Filter{key.Filter{Name: "/"}, key.Filter{Name: "1", Required: key.ModCtrl}, key.Filter{Name: "2", Required: key.ModCtrl}, key.Filter{Name: "3", Required: key.ModCtrl}, key.Filter{Name: "4", Required: key.ModCtrl}, key.Filter{Name: "5", Required: key.ModCtrl}, key.Filter{Name: "F", Required: key.ModCtrl}, key.Filter{Name: "F", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: key.NameReturn, Required: key.ModCtrl}, key.Filter{Name: ",", Required: key.ModCtrl}, key.Filter{Name: "\\", Required: key.ModCtrl}, key.Filter{Name: key.NameLeftArrow, Required: key.ModAlt}, key.Filter{Name: key.NameRightArrow, Required: key.ModAlt}}
+	if !a.menuOpen {
+		// an open menu shuts on Escape before anything else does
+		filters = append(filters, key.Filter{Name: key.NameEscape})
+	}
 	for {
-		e, ok := gtx.Event(key.Filter{Name: "/"}, key.Filter{Name: "1", Required: key.ModCtrl}, key.Filter{Name: "2", Required: key.ModCtrl}, key.Filter{Name: "3", Required: key.ModCtrl}, key.Filter{Name: "4", Required: key.ModCtrl}, key.Filter{Name: "5", Required: key.ModCtrl}, key.Filter{Name: "F", Required: key.ModCtrl}, key.Filter{Name: "F", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: key.NameReturn, Required: key.ModCtrl}, key.Filter{Name: ",", Required: key.ModCtrl}, key.Filter{Name: "\\", Required: key.ModCtrl}, key.Filter{Name: key.NameEscape}, key.Filter{Name: key.NameLeftArrow, Required: key.ModAlt}, key.Filter{Name: key.NameRightArrow, Required: key.ModAlt})
+		e, ok := gtx.Event(filters...)
 		if !ok {
 			break
 		}

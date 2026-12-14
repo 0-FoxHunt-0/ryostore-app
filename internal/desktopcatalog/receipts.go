@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -115,6 +116,18 @@ func (r Receipt) Holds(e Entry) bool {
 	}
 	_, known := r.PartFiles[e.Part]
 	return known
+}
+
+// HoldsAll is Holds for the entry in full: a desktop of which only some parts
+// are installed is not.
+func (r Receipt) HoldsAll(e Entry) bool {
+	if !r.Holds(e) {
+		return false
+	}
+	if e.Part != "" || e.ProductCategory() != "subshells" || e.Release.Metadata.ComponentsOnly {
+		return true
+	}
+	return r.Category == "subshells" && (r.Parts == nil || slices.Contains(r.Parts, "desktop"))
 }
 
 func (r Receipt) Label() string {

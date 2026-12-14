@@ -10,7 +10,9 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
+
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
+	"github.com/Ryoku-dev/ryostore-app/internal/model"
 )
 
 func TestCreatorDirectoryUsesSubmissionPRs(t *testing.T) {
@@ -200,5 +202,27 @@ func TestTheCreatorsPageInOrder(t *testing.T) {
 	w.click(t, "View submissions by lhenr1que")
 	if a.creatorSelected != "lhenr1que" {
 		t.Fatalf("opened %q", a.creatorSelected)
+	}
+}
+
+func TestTheHighlightHasItemsOfItsOwn(t *testing.T) {
+	app := creatorProfile{name: "apps-only", apps: make([]model.Application, 5)}
+	if p, ok := featuredCreator([]creatorProfile{app}, time.Now()); ok {
+		t.Errorf("%s is highlighted with nothing to show", p.name)
+	}
+	a := treeFixture(t)
+	for week := range 4 {
+		now := time.Date(2026, 12, 14+7*week, 12, 0, 0, 0, time.UTC)
+		p, ok := featuredCreator(a.creatorProfiles(), now)
+		if !ok {
+			t.Fatal("nobody is highlighted")
+		}
+		for _, e := range a.newest(highlighted(p)) {
+			for _, other := range highlighted(p) {
+				if e.ID() == other.ID() {
+					t.Errorf("week %d: %s is shown twice", week, e.Name)
+				}
+			}
+		}
 	}
 }

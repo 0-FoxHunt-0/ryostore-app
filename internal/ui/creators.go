@@ -245,12 +245,12 @@ func (a *App) heroAttribution(gtx layout.Context, id, author, version string, in
 	)
 }
 
-// featuredCreator takes turns among those with three items or more, one week
-// each from Monday in UTC, so everyone sees the same one.
+// featuredCreator takes turns among those with three desktop items or more, one
+// week each from Monday in UTC, so everyone sees the same one.
 func featuredCreator(profiles []creatorProfile, now time.Time) (creatorProfile, bool) {
 	var eligible []creatorProfile
 	for _, p := range profiles {
-		if p.items() >= 3 {
+		if len(p.desktop) >= highlightShown {
 			eligible = append(eligible, p)
 		}
 	}
@@ -263,12 +263,22 @@ func featuredCreator(profiles []creatorProfile, now time.Time) (creatorProfile, 
 	return eligible[((week%len(eligible))+len(eligible))%len(eligible)], true
 }
 
+// highlightShown is how many items the week's creator shows.
+const highlightShown = 3
+
+func highlighted(p creatorProfile) []desktopcatalog.Entry {
+	items := arrange(p.desktop, "", orderNewest)
+	return items[:min(highlightShown, len(items))]
+}
+
 const makeGuide = "https://ryoku.dev/develop"
 
 func (a *App) creatorSections(now time.Time) []discoverSection {
 	profiles := a.creatorProfiles()
 	var out []discoverSection
+	var shown []desktopcatalog.Entry
 	if p, ok := featuredCreator(profiles, now); ok {
+		shown = highlighted(p)
 		out = append(out, discoverSection{id: "highlight", build: func(gtx layout.Context) layout.Dimensions { return a.creatorHighlight(gtx, p) }})
 	}
 	if len(profiles) > 0 {
@@ -276,7 +286,7 @@ func (a *App) creatorSections(now time.Time) []discoverSection {
 			return cellGrid(gtx, tileColumns(gtx), len(profiles), func(gtx layout.Context, i int) layout.Dimensions { return a.creatorLine(gtx, profiles[i]) })
 		}})
 	}
-	if fresh := a.newest(nil); len(fresh) > 0 {
+	if fresh := a.newest(shown); len(fresh) > 0 {
 		out = append(out, discoverSection{id: "new", title: "New from creators", build: a.cards(fresh)})
 	}
 	return append(out, discoverSection{id: "make", build: a.makeStrip})
@@ -325,8 +335,6 @@ func (a *App) creatorHighlight(gtx layout.Context, p creatorProfile) layout.Dime
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	return panel(gtx, func(gtx layout.Context) layout.Dimensions {
-		items := arrange(p.desktop, "", orderNewest)
-		items = items[:min(3, len(items))]
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -344,7 +352,7 @@ func (a *App) creatorHighlight(gtx layout.Context, p creatorProfile) layout.Dime
 				)
 			}),
 			layout.Rigid(layout.Spacer{Height: 14}.Layout),
-			layout.Rigid(a.cards(items)),
+			layout.Rigid(a.cards(highlighted(p))),
 		)
 	})
 }

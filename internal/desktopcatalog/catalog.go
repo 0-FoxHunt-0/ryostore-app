@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -83,6 +84,18 @@ func validPath(value string) bool {
 func digest(value string) bool {
 	b, err := hex.DecodeString(value)
 	return err == nil && len(b) == 32
+}
+
+var addressPattern = regexp.MustCompile(`\s*<[^>]*>`)
+
+// UnmarshalJSON leaves out the address some manifests carry after the author.
+func (r *Release) UnmarshalJSON(data []byte) error {
+	type plain Release
+	if err := json.Unmarshal(data, (*plain)(r)); err != nil {
+		return err
+	}
+	r.Author = addressPattern.ReplaceAllString(r.Author, "")
+	return nil
 }
 
 func Load() ([]Entry, error) {

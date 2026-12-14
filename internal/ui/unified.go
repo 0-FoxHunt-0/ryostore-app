@@ -96,7 +96,7 @@ func (a *App) desktopPage(gtx layout.Context) layout.Dimensions {
 		category = ""
 	}
 	entries := a.arrangedEntries(category)
-	facts := pageFacts{count: itemCount(entries, len(a.arrangedMakers)), controls: a.makerMenus()}
+	facts := pageFacts{count: itemCount(entries, choose(a.pageMaker == "", len(a.arrangedMakers), 1)), controls: a.makerMenus()}
 	if category != "" && len(entries) > 0 {
 		facts.art = &entries[0]
 	}
@@ -118,7 +118,12 @@ func (a *App) arrangedEntries(category string) []desktopcatalog.Entry {
 	key := fmt.Sprint(a.catalogEpoch, len(a.desktopEntries), category, "\x00", a.pageMaker, a.pageOrder)
 	if key != a.arrangedKey {
 		all := desktopcatalog.BrowseFilter(a.desktopEntries, category, "")
-		a.arrangedKey, a.arrangedMakers, a.arranged = key, makersOf(all), arrange(all, a.pageMaker, a.pageOrder)
+		a.arrangedKey, a.arrangedMakers = key, makersOf(all)
+		if !slices.Contains(a.arrangedMakers, a.pageMaker) {
+			// a refresh can take the chosen maker away
+			a.pageMaker = ""
+		}
+		a.arranged = arrange(all, a.pageMaker, a.pageOrder)
 	}
 	return a.arranged
 }
@@ -149,6 +154,7 @@ func (a *App) openDesktopEntry(e desktopcatalog.Entry, now time.Time) {
 		return
 	}
 	a.desktopSelected, a.selectedID = e.ID(), ""
+	a.navigationExpanded = a.navigationExpanded && !a.narrow
 	a.desktopDetailList.Position = layout.Position{}
 	a.galleryIndex = 0
 	a.galleryFrom = 0
@@ -513,20 +519,20 @@ func (a *App) featuredDesktopEntries() []desktopcatalog.Entry {
 	return entries
 }
 
+// desktopEntryForReceipt is what was installed: the whole item, or the first
+// part of it. Failing both it is the item those parts came from.
 func (a *App) desktopEntryForReceipt(r desktopcatalog.Receipt) (desktopcatalog.Entry, bool) {
+	var from desktopcatalog.Entry
+	found := false
 	for _, e := range a.desktopEntries {
-		if r.Holds(e) && e.Part == "" {
+		if r.HoldsAll(e) {
 			return e, true
 		}
-	}
-	if r.Category == "barstyles" {
-		for _, e := range a.desktopEntries {
-			if e.Release.ID == r.ID && e.Part == "bar" {
-				return e, true
-			}
+		if !found && e.Part == "" && r.Holds(e) {
+			from, found = e, true
 		}
 	}
-	return desktopcatalog.Entry{}, false
+	return from, found
 }
 
 type installedReceiptItem struct {
@@ -555,7 +561,7 @@ func (a *App) classifyReceipt(r desktopcatalog.Receipt) installedReceiptItem {
 		name = r.ID
 	}
 	entry, hasEntry := a.desktopEntryForReceipt(r)
-	hasUpdate := hasEntry && r.Source == "" && storeorigin.Newer(entry.Release.Version, r.Version)
+	hasUpdate := hasEntry && r.HoldsAll(entry) && r.Source == "" && storeorigin.Newer(entry.Release.Version, r.Version)
 
 	isFullShell := false
 	if r.Category == "subshells" && (!hasEntry || !entry.Release.Metadata.ComponentsOnly) {
@@ -1001,7 +1007,7 @@ func (a *App) installedReceiptTile(gtx layout.Context, item installedReceiptItem
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					artH := unit.Dp(float32(gtx.Constraints.Max.X) / max(gtx.Metric.PxPerDp, 1) * 0.5625)
 					if hasEntry {
-						return a.desktopArtwork(gtx, entry, artH, 0)
+						return a.desktopArtwork(gtx, a.pictured(entry), artH, 0)
 					}
 					size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(artH))
 					if size.X <= 0 || size.Y <= 0 {

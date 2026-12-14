@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/io/input"
 	"gioui.org/io/key"
@@ -166,5 +167,55 @@ func TestAnItemIsOpenedOverItsPage(t *testing.T) {
 		if a.view != view || a.desktopSelected != "glasspane:" {
 			t.Errorf("from %s: %s on %s", view, a.desktopSelected, a.view)
 		}
+	}
+}
+
+// The field is drawn only once the sidebar is wide enough, some frames later.
+func TestSearchIsFocusedWhileTheSidebarOpens(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		for _, width := range []int{760, 1280} {
+			for _, how := range []string{"/", "icon"} {
+				a := treeFixture(t)
+				a.collapsed = true
+				w := newStoreWindow(a, image.Pt(width, 600))
+				a.reducedMotion.Value = reduced
+				w.step = 16 * time.Millisecond
+				w.frames()
+				if how == "/" {
+					w.press("/")
+				} else {
+					w.click(t, "Search")
+				}
+				for range 20 {
+					w.frames()
+				}
+				if !w.router.Source().Focused(&a.query.Editor) {
+					t.Errorf("%s at %d, reduced motion %v: typing goes nowhere", how, width, reduced)
+				}
+			}
+		}
+	}
+}
+
+// On a narrow window the results stand beside the sidebar, not under it.
+func TestResultsStayClearOfTheSidebar(t *testing.T) {
+	a := treeFixture(t)
+	w := newStoreWindow(a, image.Pt(760, 600))
+	w.press("/")
+	a.query.SetText("glasspane")
+	w.frames()
+	r, ok := w.find("Glasspane")
+	if !ok || r.Min.X < 268 {
+		t.Fatalf("the first result is at %v", r)
+	}
+	if !strings.Contains(w.labels(), "glasspane") && !strings.Contains(strings.ToLower(a.currentSheetMeta().where), "glasspane") {
+		t.Error("the page does not say what was searched")
+	}
+	w.click(t, "Glasspane")
+	if a.desktopSelected != "glasspane:" {
+		t.Fatalf("pressing a result opened %q", a.desktopSelected)
+	}
+	if a.navigationExpanded {
+		t.Error("the sidebar lies over the item")
 	}
 }
