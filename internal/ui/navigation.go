@@ -445,7 +445,7 @@ func (a *App) shortcuts(gtx layout.Context) {
 				}
 			}
 		case "5":
-			a.navigate(choose(a.softwareEnabled(), viewInstalled, desktopPrefix+"installed"))
+			a.navigate(a.installedPage())
 		case "/":
 			if !gtx.Focused(&a.query.Editor) {
 				a.focusSearch(gtx)

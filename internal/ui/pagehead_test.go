@@ -10,6 +10,7 @@ import (
 	"gioui.org/io/key"
 
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
+	"github.com/Ryoku-dev/ryostore-app/internal/service"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
@@ -169,5 +170,40 @@ func TestTheMakerMenuAndTheCountAgree(t *testing.T) {
 	w.frames()
 	if a.pageMaker != "" || len(a.arranged) == 0 {
 		t.Errorf("a maker who is gone leaves %d items (%q)", len(a.arranged), a.pageMaker)
+	}
+}
+
+// Installed opens on the kind there is something of.
+func TestInstalledOpensWhereSomethingIs(t *testing.T) {
+	a := treeFixture(t)
+	app, _ := a.catalog.App("blender")
+	desktop := []desktopcatalog.Receipt{{ID: "arcane", Category: "subshells"}}
+	for _, tc := range []struct {
+		name     string
+		apps     []service.Installed
+		receipts []desktopcatalog.Receipt
+		want     string
+	}{
+		{"nothing", nil, nil, viewInstalled},
+		{"only an app", []service.Installed{{App: app}}, nil, viewInstalled},
+		{"only a desktop item", nil, desktop, desktopPrefix + "installed"},
+		{"both", []service.Installed{{App: app}}, desktop, viewInstalled},
+	} {
+		a.installed, a.desktopReceipts = tc.apps, tc.receipts
+		a.navigate(viewDiscover)
+		a.openFolder = "library"
+		w := newStoreWindow(a, image.Pt(1280, 820))
+		w.router.Queue(key.Event{Name: "5", Modifiers: key.ModCtrl, State: key.Press})
+		w.frames()
+		if a.view != tc.want {
+			t.Errorf("%s: Ctrl+5 opened %s", tc.name, a.view)
+		}
+		a.navigate(viewDiscover)
+		a.openFolder = "library"
+		w.frames()
+		w.click(t, "Installed")
+		if _, row, ok := a.openRow(); a.view != tc.want || !ok || row.id != viewInstalled {
+			t.Errorf("%s: the sidebar opened %s", tc.name, a.view)
+		}
 	}
 }

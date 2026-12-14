@@ -70,14 +70,14 @@ func (a *App) tree() []treeFolder {
 	app(big, "development", "Development", sourceAll, "Development")
 	add("apps", "05", "Apps", "応用", apps)
 
-	installed, view := 0, desktopPrefix+"installed"
+	installed := 0
 	if choices.Customisations {
 		installed = len(a.desktopReceipts)
 	}
 	if a.softwareEnabled() {
-		installed, view = installed+a.visibleInstalledCount(false), viewInstalled
+		installed += a.visibleInstalledCount(false)
 	}
-	library := []treeRowSpec{{id: viewInstalled, view: view, title: "Installed", count: orHidden(installed)}}
+	library := []treeRowSpec{{id: viewInstalled, view: a.installedPage(), title: "Installed", count: orHidden(installed)}}
 	if a.viewEnabled(viewUpdates) {
 		updates := a.visibleInstalledCount(true) + len(a.desktopUpdates())
 		library = append(library, treeRowSpec{id: viewUpdates, view: viewUpdates, title: "Updates", count: orHidden(updates), lit: updates > 0})
@@ -172,7 +172,17 @@ func (a *App) showsRow(r treeRowSpec) bool {
 	case viewCreators:
 		return a.view == viewCreators && creatorKey(r.creator) == a.creatorSelected
 	}
-	return a.view == r.view || r.id == viewInstalled && a.view == desktopPrefix+"installed"
+	return a.view == r.view || r.id == viewInstalled && (a.view == viewInstalled || a.view == desktopPrefix+"installed")
+}
+
+// installedPage is the page Installed opens on: the apps, unless there are only
+// desktop items.
+func (a *App) installedPage() string {
+	customisations := a.sourceChoices().Customisations
+	if !a.softwareEnabled() || customisations && len(a.desktopReceipts) > 0 && a.visibleInstalledCount(false) == 0 {
+		return desktopPrefix + "installed"
+	}
+	return viewInstalled
 }
 
 func (a *App) openTreeRow(r treeRowSpec) {
