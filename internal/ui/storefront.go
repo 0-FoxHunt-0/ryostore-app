@@ -203,6 +203,7 @@ func (a *App) navigate(view string) {
 	a.lastQuery = ""
 	a.source = sourceAll
 	a.category = "All"
+	a.pageMaker, a.pageOrder = "", orderNewest
 	a.selectedID = ""
 	a.desktopSelected = ""
 	a.creatorSelected = ""

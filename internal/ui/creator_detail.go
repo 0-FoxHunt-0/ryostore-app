@@ -276,24 +276,36 @@ func (a *App) creatorDetail(gtx layout.Context, profiles []creatorProfile, query
 	return rows
 }
 
-// wrapRow lays widgets left to right at their own size and starts a new line
-// when the next one would pass the right edge.
+// wrapRow lays widgets left to right at their own size, centred on their line,
+// and starts a new line when the next one would pass the right edge.
 func wrapRow(gtx layout.Context, widgets []layout.Widget) layout.Dimensions {
 	gtx.Constraints.Min = image.Point{}
-	x, y, line, width := 0, 0, 0, 0
+	type placed struct {
+		call    op.CallOp
+		x, tall int
+	}
+	var line []placed
+	x, y, height, width := 0, 0, 0, 0
+	flush := func() {
+		for _, p := range line {
+			off := op.Offset(image.Pt(p.x, y+(height-p.tall)/2)).Push(gtx.Ops)
+			p.call.Add(gtx.Ops)
+			off.Pop()
+		}
+		y += height
+		line, x, height = nil, 0, 0
+	}
 	for _, w := range widgets {
 		rec := op.Record(gtx.Ops)
 		d := w(gtx)
 		call := rec.Stop()
 		if x > 0 && x+d.Size.X > gtx.Constraints.Max.X {
-			x, y, line = 0, y+line, 0
+			flush()
 		}
-		off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
-		call.Add(gtx.Ops)
-		off.Pop()
+		line = append(line, placed{call, x, d.Size.Y})
 		x += d.Size.X
-		line = max(line, d.Size.Y)
-		width = max(width, x)
+		height, width = max(height, d.Size.Y), max(width, x)
 	}
-	return layout.Dimensions{Size: image.Pt(width, y+line)}
+	flush()
+	return layout.Dimensions{Size: image.Pt(width, y)}
 }

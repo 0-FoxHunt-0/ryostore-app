@@ -107,36 +107,47 @@ func (a *App) desktopPage(gtx layout.Context) layout.Dimensions {
 		a.desktopList.Position = layout.Position{}
 		a.lastQuery = a.query.Text()
 	}
-	entries := desktopcatalog.BrowseFilter(a.desktopEntries, category, a.query.Text())
-	if len(entries) == 0 {
-		if a.view == desktopPrefix+"rice" && strings.TrimSpace(a.query.Text()) == "" {
-			return a.empty(gtx, "No rices yet", "Share yours from Ryogami: open your rice and press Submit to the Store.")
-		}
-		return a.empty(gtx, "No matches", "Try another name.")
+	entries := a.arrangedEntries(category)
+	facts := pageFacts{count: itemCount(entries, len(a.arrangedMakers)), controls: a.makerMenus()}
+	if category != "" && len(entries) > 0 {
+		facts.art = &entries[0]
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			cols := max(1, min(3, gtx.Constraints.Max.X/gtx.Dp(270)))
-			return a.scrollList(gtx, &a.desktopList, (len(entries)+cols-1)/cols, func(gtx layout.Context, row int) layout.Dimensions {
-				gtx.Constraints.Min.Y = 0
-				children := make([]layout.FlexChild, 0, cols)
-				for col := 0; col < cols; col++ {
-					i := row*cols + col
-					children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						if i >= len(entries) {
-							return layout.Dimensions{Size: image.Pt(gtx.Constraints.Min.X, 0)}
-						}
-						return layout.Inset{Right: 10, Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return a.staggerReveal(gtx, a.motionStart, i, 0, 16, 280*time.Millisecond, 32*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
-								return a.desktopTile(gtx, entries[i])
-							})
-						})
-					}))
+	if len(entries) == 0 {
+		if category == "rice" && strings.TrimSpace(a.query.Text()) == "" {
+			return a.headedEmpty(gtx, pageFacts{}, "No rices yet", "Share yours from Ryogami: open your rice and press Submit to the Store.")
+		}
+		return a.headedEmpty(gtx, facts, "No matches", "Try another name.")
+	}
+	cols := max(1, min(3, gtx.Constraints.Max.X/gtx.Dp(270)))
+	return a.headed(gtx, &a.desktopList, facts, (len(entries)+cols-1)/cols, func(gtx layout.Context, row int) layout.Dimensions {
+		gtx.Constraints.Min.Y = 0
+		children := make([]layout.FlexChild, 0, cols)
+		for col := 0; col < cols; col++ {
+			i := row*cols + col
+			children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				if i >= len(entries) {
+					return layout.Dimensions{Size: image.Pt(gtx.Constraints.Min.X, 0)}
 				}
-				return layout.Flex{}.Layout(gtx, children...)
-			})
-		}),
-	)
+				return layout.Inset{Right: 10, Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return a.staggerReveal(gtx, a.motionStart, i, 0, 16, 280*time.Millisecond, 32*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
+						return a.desktopTile(gtx, entries[i])
+					})
+				})
+			}))
+		}
+		return layout.Flex{}.Layout(gtx, children...)
+	})
+}
+
+// arrangedEntries are a category's items as the page's menus ask for them, and
+// arrangedMakers everyone who made one. Both are kept until something changes.
+func (a *App) arrangedEntries(category string) []desktopcatalog.Entry {
+	key := fmt.Sprint(a.catalogEpoch, len(a.desktopEntries), category, "\x00", a.query.Text(), "\x00", a.pageMaker, a.pageOrder)
+	if key != a.arrangedKey {
+		all := desktopcatalog.BrowseFilter(a.desktopEntries, category, a.query.Text())
+		a.arrangedKey, a.arrangedMakers, a.arranged = key, makersOf(all), arrange(all, a.pageMaker, a.pageOrder)
+	}
+	return a.arranged
 }
 
 func (a *App) desktopArtwork(gtx layout.Context, e desktopcatalog.Entry, height unit.Dp, index int) layout.Dimensions {
@@ -932,18 +943,10 @@ func (a *App) desktopInstalled(gtx layout.Context) layout.Dimensions {
 		}
 	}
 
-	countLabel := fmt.Sprintf("%d installed collections", len(a.desktopReceipts))
-	if len(allItems) != len(a.desktopReceipts) {
-		countLabel = fmt.Sprintf("%d of %d installed collections", len(allItems), len(a.desktopReceipts))
-	}
+	facts := pageFacts{count: plural(len(allItems), "item"), controls: append(a.installedSwitch(), button(a.theme, &a.receiptRefresh, "Refresh", false).Layout)}
 
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, label(a.theme, 12, countLabel, colors.subtle).Layout),
-				layout.Rigid(button(a.theme, &a.receiptRefresh, "Refresh", false).Layout))
-		}),
-		layout.Rigid(layout.Spacer{Height: 10}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.pageHead(gtx, facts) }),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if len(allItems) == 0 {
 				return layout.Dimensions{}

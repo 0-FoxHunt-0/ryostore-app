@@ -149,7 +149,14 @@ type App struct {
 	galleryDir                                     int
 	galleryMotionStart                             time.Time
 	galleryThumbButtons                            map[string]*kit.Click
-	browseCatTabSel                                tabSelection
+	sheetRuler                                     kit.TickRuler
+	pageMaker                                      string
+	pageOrder                                      itemOrder
+	makerPicker, orderPicker, categoryPicker       kit.Picker
+	installedKind                                  kit.Segmented
+	arranged                                       []desktopcatalog.Entry
+	arrangedMakers                                 []string
+	arrangedKey                                    string
 	browseCatMotion                                time.Time
 	desktopButtons                                 map[string]*kit.Click
 	desktopBack                                    kit.Plaque
@@ -181,36 +188,32 @@ type App struct {
 	host               platform.Info
 	selected           model.Distro
 
-	view                 string
-	category             string
-	source               string
-	selectedID           string
-	lastQuery            string
-	query                kit.Search
-	advanced             kit.Toggle
-	preferencesButton    kit.Click
-	collapseButton       kit.Click
-	searchButton         kit.Click
-	filtersButton        kit.Plaque
-	moreCategoriesButton kit.Plaque
-	welcomeButton        kit.Click
-	sourcesOpen          bool
-	moreCategories       bool
-	collapsed            bool
-	welcome              bool
-	reducedMotion        widget.Bool
-	galleryPrevious      kit.Click
-	galleryNext          kit.Click
-	galleryIndex         int
-	motionStart          time.Time
-	motionFrom           string
-	storefrontList       layout.List
-	list                 layout.List
-	detailList           layout.List
-	categoryList         layout.List
+	view              string
+	category          string
+	source            string
+	selectedID        string
+	lastQuery         string
+	query             kit.Search
+	advanced          kit.Toggle
+	preferencesButton kit.Click
+	collapseButton    kit.Click
+	searchButton      kit.Click
+	filtersButton     kit.Plaque
+	welcomeButton     kit.Click
+	sourcesOpen       bool
+	collapsed         bool
+	welcome           bool
+	reducedMotion     widget.Bool
+	galleryPrevious   kit.Click
+	galleryNext       kit.Click
+	galleryIndex      int
+	motionStart       time.Time
+	motionFrom        string
+	storefrontList    layout.List
+	list              layout.List
+	detailList        layout.List
 
 	navButtons        map[string]*kit.Click
-	categoryButtons   map[string]*kit.Click
 	sourceButtons     map[string]*kit.Click
 	cardButtons       map[string]*kit.Click
 	providerButtons   map[string]*kit.Click
@@ -328,9 +331,7 @@ func Run() error {
 		source:            sourceAll,
 		list:              layout.List{Axis: layout.Vertical},
 		detailList:        layout.List{Axis: layout.Vertical},
-		categoryList:      layout.List{Axis: layout.Horizontal},
 		navButtons:        map[string]*kit.Click{},
-		categoryButtons:   map[string]*kit.Click{},
 		sourceButtons:     map[string]*kit.Click{},
 		cardButtons:       map[string]*kit.Click{},
 		providerButtons:   map[string]*kit.Click{},
@@ -759,7 +760,7 @@ func (a *App) framedSheet(gtx layout.Context) layout.Dimensions {
 				return padding.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return a.navigationMotion(gtx, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(a.header),
+							layout.Rigid(a.breadcrumb),
 							layout.Flexed(1, a.body),
 						)
 					})
@@ -792,49 +793,6 @@ func (a *App) engraveSheet(gtx layout.Context, size image.Point) {
 	defer op.Offset(image.Pt(max(0, size.X-folioW-gtx.Dp(22)), max(0, size.Y-folioH-gtx.Dp(32)))).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(image.Pt(folioW, folioH))
 	a.sheetFolio.Layout(gtx, sharedTheme, meta.number, meta.gloss)
-}
-
-func (a *App) header(gtx layout.Context) layout.Dimensions {
-	if a.selectedID != "" || a.desktopSelected != "" || a.view == viewPreferences {
-		return layout.Dimensions{}
-	}
-	title := "Discover"
-	if a.view == viewCreators {
-		title = "Creators"
-	}
-	if isDesktopView(a.view) {
-		title = desktopViewLabel(a.view)
-	}
-	switch a.view {
-	case viewBrowse:
-		title = "Browse all"
-		if _, row, ok := a.openRow(); ok {
-			title = row.title
-		}
-	case viewInstalled:
-		title = "Installed"
-	case viewUpdates:
-		title = "Updates"
-	case viewPreferences:
-		title = "Settings"
-	}
-	return layout.Inset{Bottom: 18}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, heading(a.theme, 28, title, colors.bright).Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if a.view != viewBrowse {
-					return layout.Dimensions{}
-				}
-				if a.filtersButton.Clicked(gtx) {
-					a.sourcesOpen = !a.sourcesOpen
-					if a.sourcesOpen {
-						a.sourcePopoverMotion = gtx.Now
-					}
-				}
-				return button(a.theme, &a.filtersButton, "Sources & categories", false).Layout(gtx)
-			}),
-		)
-	})
 }
 
 func (a *App) ensureDiscoverCache() {
@@ -949,12 +907,8 @@ func (a *App) appGrid(gtx layout.Context, apps []model.Application) layout.Dimen
 				if col < columns-1 {
 					right = unit.Dp(10)
 				}
-				gridStart := a.motionStart
-				if a.browseCatMotion.After(gridStart) {
-					gridStart = a.browseCatMotion
-				}
 				return layout.Inset{Right: right, Bottom: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return a.staggerReveal(gtx, gridStart, idx, 0, 14, 260*time.Millisecond, 26*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
+					return a.staggerReveal(gtx, a.motionStart, idx, 0, 14, 260*time.Millisecond, 26*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
 						return a.appCard(gtx, item)
 					})
 				})

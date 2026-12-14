@@ -29,7 +29,9 @@ func TestPagesLayOutInEveryStyle(t *testing.T) {
 	}
 	pages := map[string]func(*App){
 		"discover":  func(a *App) { a.view = viewDiscover },
-		"browse":    func(a *App) { a.moreCategories = true },
+		"browse":    func(a *App) {},
+		"category":  func(a *App) { a.view = desktopPrefix + "subshells" },
+		"desktop":   func(a *App) { a.view = desktopPrefix + "installed" },
 		"sources":   func(a *App) { a.sourcesOpen = true },
 		"nothing":   func(a *App) { a.query.SetText("zzzz") },
 		"app":       func(a *App) { a.selectedID = "blender" },
@@ -49,7 +51,7 @@ func TestPagesLayOutInEveryStyle(t *testing.T) {
 					files.write(t, "shell.json", "")
 					t.Setenv("LITHIC_DESIGN", style.String())
 					applyDesktop(lithicpalette.ReadDesktop())
-					a.sourceButtons, a.navButtons, a.categoryButtons, a.providerButtons = map[string]*kit.Click{}, map[string]*kit.Click{}, map[string]*kit.Click{}, map[string]*kit.Click{}
+					a.sourceButtons, a.navButtons, a.providerButtons = map[string]*kit.Click{}, map[string]*kit.Click{}, map[string]*kit.Click{}
 					a.desktopEntries = entries
 					a.reducedMotion.Value = true
 					// pictures at hand, so nothing is fetched

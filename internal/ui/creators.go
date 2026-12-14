@@ -37,6 +37,7 @@ type submissionCredit struct {
 	Repo        string
 	PR          int
 	SubmittedBy string
+	Accepted    string // the day, as 2026-12-06
 }
 
 //go:embed submissions.json
@@ -357,8 +358,12 @@ func (a *App) creatorPage(gtx layout.Context) layout.Dimensions {
 	}
 	var rows []layout.Widget
 	if a.creatorSelected == "" {
+		items := 0
+		for _, p := range profiles {
+			items += p.items()
+		}
 		rows = append(rows, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Bottom: choose(engraved(), unit.Dp(0), 12)}.Layout(gtx, label(a.theme, 14, "Browse available submissions from Ryostore contributors.", colors.subtle).Layout)
+			return a.pageHead(gtx, pageFacts{count: plural(len(profiles), "creator") + "  ·  " + plural(items, "item")})
 		})
 		cols := max(1, min(4, gtx.Constraints.Max.X/gtx.Dp(220)))
 		var shown []creatorProfile

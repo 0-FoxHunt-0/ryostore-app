@@ -25,11 +25,15 @@ func (a *App) management(gtx layout.Context, updatesOnly bool) layout.Dimensions
 		}
 	}
 	items = a.visibleInstalled(items)
+	facts := pageFacts{controls: []layout.Widget{a.checkButton}}
+	if !updatesOnly {
+		facts.controls = append(a.installedSwitch(), a.checkButton)
+	}
 	if len(items) == 0 {
 		if a.scanBusy {
-			return a.empty(gtx, "Checking applications", "Reading installed sources without changing your packages.")
+			return a.headedEmpty(gtx, facts, "Checking applications", "Reading installed sources without changing your packages.")
 		}
-		return a.empty(gtx, choose(updatesOnly, "No updates found", "No managed applications found"), "Applications managed through supported sources appear here.")
+		return a.headedEmpty(gtx, facts, choose(updatesOnly, "No updates found", "No managed applications found"), "Applications managed through supported sources appear here.")
 	}
 	var unique []service.Installed
 	seen := map[string]bool{}
@@ -39,23 +43,19 @@ func (a *App) management(gtx layout.Context, updatesOnly bool) layout.Dimensions
 			unique = append(unique, entry)
 		}
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if a.managementRefresh.Clicked(gtx) && !a.scanBusy {
-				a.startScan(true)
-			}
-			return layout.Inset{Bottom: unit.Dp(16)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.E.Layout(gtx, button(a.theme, &a.managementRefresh, choose(a.scanBusy, "Checking…", "Check for updates"), false).Layout)
-			})
-		}),
-		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return a.scrollList(gtx, &a.list, len(unique), func(gtx layout.Context, index int) layout.Dimensions {
-				return a.staggerReveal(gtx, a.motionStart, index, 0, 14, 260*time.Millisecond, 32*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
-					return a.managementRow(gtx, unique[index])
-				})
-			})
-		}),
-	)
+	facts.count = plural(len(unique), choose(updatesOnly, "update", "app"))
+	return a.headed(gtx, &a.list, facts, len(unique), func(gtx layout.Context, index int) layout.Dimensions {
+		return a.staggerReveal(gtx, a.motionStart, index, 0, 14, 260*time.Millisecond, 32*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
+			return a.managementRow(gtx, unique[index])
+		})
+	})
+}
+
+func (a *App) checkButton(gtx layout.Context) layout.Dimensions {
+	if a.managementRefresh.Clicked(gtx) && !a.scanBusy {
+		a.startScan(true)
+	}
+	return button(a.theme, &a.managementRefresh, choose(a.scanBusy, "Checking…", "Check for updates"), false).Layout(gtx)
 }
 
 func (a *App) managementControl(id, action string) *kit.Plaque {

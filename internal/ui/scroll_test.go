@@ -28,7 +28,7 @@ func TestListsClickableAndScrollFast(t *testing.T) {
 	}
 	frame()
 	frame()
-	pt := f32.Pt(100, 100)
+	pt := f32.Pt(100, 250)
 	r.Queue(pointer.Event{Kind: pointer.Move, Position: pt, Source: pointer.Mouse})
 	r.Queue(pointer.Event{Kind: pointer.Press, Position: pt, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary})
 	frame()
