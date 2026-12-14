@@ -120,7 +120,8 @@ func TestTheSpotPriceSaysHowLong(t *testing.T) {
 	a := treeFixture(t)
 	a.setSpots(spots.Board{Booking: true, Week: 10, Month: 30, Spots: []spots.Spot{{State: spots.Open}, {State: spots.Open}, {State: spots.Open}}})
 	w := newStoreWindow(a, image.Pt(1280, 1600))
-	if !strings.Contains(w.labels(), "$10 a week, $30 for 4 weeks") {
+	// on two lines, because one is too long for the card
+	if !strings.Contains(w.labels(), "$10 a week\n$30 for 4 weeks") {
 		t.Error("the price is missing or says a month")
 	}
 }

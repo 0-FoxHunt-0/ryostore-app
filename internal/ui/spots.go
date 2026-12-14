@@ -131,7 +131,7 @@ func spotWords(gtx layout.Context, foot layout.Widget, lines ...layout.Widget) l
 // twoLines is a line over a smaller one.
 func twoLines(first, second material.LabelStyle) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
-		first.MaxLines, second.MaxLines = 1, 1
+		first.MaxLines, second.MaxLines = 1+strings.Count(first.Text, "\n"), 1
 		children := []layout.FlexChild{layout.Rigid(first.Layout)}
 		if second.Text != "" {
 			children = append(children, layout.Rigid(layout.Spacer{Height: 2}.Layout), layout.Rigid(second.Layout))
@@ -154,7 +154,7 @@ func (a *App) openSpot(gtx layout.Context, i int, s spots.Spot, board spots.Boar
 	}
 	price, note := heading(a.theme, 14, "Booking opens soon", ink), label(a.theme, 12, "", soft)
 	if board.Booking {
-		price.Text, note.Text = fmt.Sprintf("$%d a week, $%d for 4 weeks", board.Week, board.Month), spotNote(s, board.Launched)
+		price.Text, note.Text = fmt.Sprintf("$%d a week\n$%d for 4 weeks", board.Week, board.Month), spotNote(s, board.Launched)
 	}
 	foot := func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{layout.Flexed(1, twoLines(price, note))}
