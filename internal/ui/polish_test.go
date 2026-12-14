@@ -9,11 +9,11 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
-	"gioui.org/widget"
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/metadata"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 func TestSetupBranches(t *testing.T) {
@@ -321,7 +321,7 @@ func TestSheetChromeAndMaximalism(t *testing.T) {
 		t.Fatalf("unexpected Installed desktop meta: %+v", m)
 	}
 
-	// Verify framedSheet, colophon, barcode, and ruledSectionHead across viewport sizes.
+	// Verify framedSheet and ruledSectionHead across viewport sizes.
 	a.navigate(viewDiscover)
 	now := time.Unix(300, 0)
 	for _, size := range []image.Point{{460, 700}, {900, 760}, {1280, 840}} {
@@ -346,10 +346,6 @@ func TestSheetChromeAndMaximalism(t *testing.T) {
 		sd := a.ruledSectionHead(sgtx, "Featured subshells", "01 / 06")
 		if sd.Size.X != size.X || sd.Size.Y <= 0 {
 			t.Fatalf("ruledSectionHead at %v: got %v", size, sd.Size)
-		}
-		bc := drawCode39Barcode(sgtx, "DISCOVER", colors.dim, 9, 1)
-		if bc.Size.X <= 0 || bc.Size.Y != 9 {
-			t.Fatalf("drawCode39Barcode unexpected dims: %v", bc.Size)
 		}
 	}
 }
@@ -381,25 +377,6 @@ func TestYouTubeDetailLayoutAndTransitionChoreography(t *testing.T) {
 		t.Fatalf("openDesktopEntry did not set selection/motion: %q %v", a.desktopSelected, a.detailMotionStart)
 	}
 
-	// Mid-transition choreography checks.
-	var ops op.Ops
-	midGtx := layout.Context{
-		Ops:         &ops,
-		Now:         now.Add(160 * time.Millisecond),
-		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
-		Constraints: layout.Constraints{Min: image.Pt(1180, 760), Max: image.Pt(1180, 760)},
-	}
-	ruleP := a.headerRuleProgress(midGtx, now)
-	if ruleP <= 0 || ruleP >= 1 {
-		t.Fatalf("expected midpoint headerRuleProgress in (0,1), got %v", ruleP)
-	}
-	_, apP := a.apertureReveal(midGtx, now, func(gtx layout.Context) layout.Dimensions {
-		return layout.Dimensions{Size: image.Pt(400, 225)}
-	})
-	if apP <= 0 || apP >= 1 {
-		t.Fatalf("expected midpoint apertureReveal in (0,1), got %v", apP)
-	}
-
 	// Render YouTube two-column detail (1180px) and narrow stacked detail (460px) for collection and part.
 	for _, entry := range []desktopcatalog.Entry{arcane, arcaneBar} {
 		a.openDesktopEntry(entry, now)
@@ -417,19 +394,6 @@ func TestYouTubeDetailLayoutAndTransitionChoreography(t *testing.T) {
 			}
 		}
 	}
-
-	// Reduced motion snaps immediately.
-	a.reducedMotion.Value = true
-	a.syncMotion()
-	if got := a.headerRuleProgress(midGtx, now); got != 1 {
-		t.Fatalf("expected reduced motion headerRuleProgress=1, got %v", got)
-	}
-	_, apReduced := a.apertureReveal(midGtx, now, func(gtx layout.Context) layout.Dimensions {
-		return layout.Dimensions{Size: image.Pt(400, 225)}
-	})
-	if apReduced != 1 {
-		t.Fatalf("expected reduced motion apertureReveal=1, got %v", apReduced)
-	}
 }
 
 func TestAppDetailDossierAndAppWideMotion(t *testing.T) {
@@ -442,7 +406,7 @@ func TestAppDetailDossierAndAppWideMotion(t *testing.T) {
 	a.metadata = map[string]metadata.FlathubApp{}
 	a.metadataLoading = map[string]bool{}
 	a.metadataFailedAt = map[string]time.Time{}
-	a.cardButtons = map[string]*widget.Clickable{}
+	a.cardButtons = map[string]*kit.Click{}
 	oldReduce := desktopLook.ReduceMotion
 	desktopLook.ReduceMotion = false
 	defer func() { desktopLook.ReduceMotion = oldReduce }()
@@ -495,16 +459,16 @@ func TestAppDetailDossierAndAppWideMotion(t *testing.T) {
 	}
 	fromCalled, toCalled := false, false
 	a.gallerySlide(ggtx,
-		func(gtx layout.Context) layout.Dimensions { fromCalled = true; return layout.Dimensions{Size: image.Pt(400, 225)} },
-		func(gtx layout.Context) layout.Dimensions { toCalled = true; return layout.Dimensions{Size: image.Pt(400, 225)} },
+		func(gtx layout.Context) layout.Dimensions {
+			fromCalled = true
+			return layout.Dimensions{Size: image.Pt(400, 225)}
+		},
+		func(gtx layout.Context) layout.Dimensions {
+			toCalled = true
+			return layout.Dimensions{Size: image.Pt(400, 225)}
+		},
 	)
 	if !fromCalled || !toCalled {
 		t.Fatalf("expected gallerySlide to render both slides mid-transition: from=%v to=%v", fromCalled, toCalled)
-	}
-
-	// Verify drawActivityShimmer dimensions.
-	sd := drawActivityShimmer(ggtx, 320, colors.accent)
-	if sd.Size.X != 320 || sd.Size.Y <= 0 {
-		t.Fatalf("drawActivityShimmer unexpected dims: %v", sd.Size)
 	}
 }

@@ -132,11 +132,6 @@ func (a *App) desktopJobText() string {
 	}
 }
 
-func (a *App) desktopInstallInfo(e desktopcatalog.Entry) (action, message string, enabled, ownedElsewhere bool) {
-	state := a.desktopAction(e)
-	return state.action, state.message, state.enabled, state.ownedElsewhere
-}
-
 func (a *App) desktopActionButtons(gtx layout.Context, e desktopcatalog.Entry, state desktopActionState) layout.Dimensions {
 	primary := func(gtx layout.Context) layout.Dimensions {
 		if state.enabled && a.desktopInstallButton.Clicked(gtx) {
@@ -169,29 +164,6 @@ func (a *App) desktopActionButtons(gtx layout.Context, e desktopcatalog.Entry, s
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(remove),
 	)
-}
-
-func (a *App) desktopInstallPanel(gtx layout.Context, e desktopcatalog.Entry) layout.Dimensions {
-	state := a.desktopAction(e)
-	return boxed(gtx, colors.surface2, mediaBorder(), 16, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(label(a.theme, 13, state.message, colors.subtle).Layout),
-			layout.Rigid(layout.Spacer{Height: 12}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return a.desktopActionButtons(gtx, e, state)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if a.desktopMessage == "" {
-					return layout.Dimensions{}
-				}
-				ink := colors.ok
-				if a.desktopMessageBad {
-					ink = colors.bad
-				}
-				return layout.Inset{Top: 12}.Layout(gtx, label(a.theme, 13, a.desktopMessage, ink).Layout)
-			}),
-		)
-	})
 }
 
 func (a *App) runDesktopJob(name, verb string, fn func(context.Context) error) {

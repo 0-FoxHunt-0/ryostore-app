@@ -1,35 +1,21 @@
 package ui
 
 import (
-	"fmt"
-	"gioui.org/font"
+	"image"
+	"time"
+
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
-	"image"
-	"image/color"
-	"math"
-	"time"
 )
 
-func heading(th *material.Theme, size unit.Sp, value string, c color.NRGBA) material.LabelStyle {
-	l := label(th, size, value, c)
-	l.Font.Typeface = font.Typeface("Geologica")
-	l.Font.Weight = font.SemiBold
-	return l
-}
-
-func (a *App) cardClick(item model.Application) *widget.Clickable {
+func (a *App) cardClick(item model.Application) *kit.Click {
 	click := a.cardButtons[item.ID]
 	if click == nil {
-		click = new(widget.Clickable)
+		click = new(kit.Click)
 		a.cardButtons[item.ID] = click
 	}
 	return click
@@ -53,26 +39,6 @@ func (a *App) curatedApps(ids []string) []model.Application {
 		}
 	}
 	return apps
-}
-
-func (a *App) featuredApplications() []model.Application {
-	return a.curatedApps([]string{"ryoku:ryotunes", "ryoku:ryomanager", "blender", "gimp"})
-}
-
-func (a *App) changeFeature(delta int) {
-	apps := a.featuredApplications()
-	if len(apps) == 0 {
-		return
-	}
-	a.featureFrom = a.featureIndex % len(apps)
-	a.featureIndex = (a.featureIndex + delta + len(apps)) % len(apps)
-	a.featureMotionStart = time.Now()
-	if a.motionReduced() {
-		a.featureMotionStart = time.Time{}
-	}
-	if a.win != nil {
-		a.win.Invalidate()
-	}
 }
 
 func (a *App) editorialStorefront(gtx layout.Context) layout.Dimensions {
@@ -133,152 +99,6 @@ func (a *App) editorialStorefront(gtx layout.Context) layout.Dimensions {
 	})
 }
 
-func (a *App) collectionFeature(gtx layout.Context) layout.Dimensions {
-	apps := a.featuredApplications()
-	if len(apps) == 0 {
-		return layout.Dimensions{}
-	}
-	a.featureIndex %= len(apps)
-	if a.featurePrevious.Clicked(gtx) {
-		a.changeFeature(-1)
-	}
-	if a.featureNext.Clicked(gtx) {
-		a.changeFeature(1)
-	}
-	if a.featureOpen.Clicked(gtx) {
-		a.openDetail(apps[a.featureIndex])
-	}
-	gtx.Constraints.Min.Y = gtx.Dp(unit.Dp(312))
-	gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
-	return roundedBackground(gtx, blendColor(colors.surface2, colors.accent, 0.025), unit.Dp(10), func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				t := 1.0
-				if !a.featureMotionStart.IsZero() && !a.motionReduced() {
-					t = max(0, gtx.Now.Sub(a.featureMotionStart).Seconds()/0.24)
-				}
-				if t >= 1 {
-					a.featureMotionStart = time.Time{}
-					return a.featureSlide(gtx, apps[a.featureIndex])
-				}
-				gtx.Execute(op.InvalidateCmd{})
-				alpha := 1 - math.Pow(1-t, 3)
-				return layout.Stack{}.Layout(gtx,
-					layout.Expanded(func(gtx layout.Context) layout.Dimensions {
-						defer paint.PushOpacity(gtx.Ops, float32(1-alpha)).Pop()
-						return a.featureSlide(gtx, apps[a.featureFrom%len(apps)])
-					}),
-					layout.Expanded(func(gtx layout.Context) layout.Dimensions {
-						defer paint.PushOpacity(gtx.Ops, float32(alpha)).Pop()
-						defer op.Offset(image.Pt(int(12*(1-alpha)), 0)).Push(gtx.Ops).Pop()
-						return a.featureSlide(gtx, apps[a.featureIndex])
-					}),
-				)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Left: unit.Dp(24), Right: unit.Dp(20), Bottom: unit.Dp(18)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(button(a.theme, &a.featureOpen, "View details", true).Layout),
-						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: gtx.Constraints.Min} }),
-						layout.Rigid(button(a.theme, &a.featurePrevious, "←", false).Layout),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							if a.featureDots == nil {
-								a.featureDots = map[string]*widget.Clickable{}
-							}
-							var children []layout.FlexChild
-							for i, item := range apps {
-								i := i
-								item := item
-								children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									click := a.featureDots[item.ID]
-									if click == nil {
-										click = new(widget.Clickable)
-										a.featureDots[item.ID] = click
-									}
-									if click.Clicked(gtx) {
-										a.changeFeature(i - a.featureIndex)
-									}
-									return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-										semantic.LabelOp(fmt.Sprintf("Feature %d of %d: %s", i+1, len(apps), item.Name)).Add(gtx.Ops)
-										semantic.SelectedOp(i == a.featureIndex).Add(gtx.Ops)
-										size := image.Pt(gtx.Dp(unit.Dp(24)), gtx.Dp(unit.Dp(28)))
-										r := gtx.Dp(unit.Dp(3))
-										c := colors.dim
-										if i == a.featureIndex {
-											c = colors.accent
-											r = gtx.Dp(unit.Dp(4))
-										}
-										center := image.Pt(size.X/2, size.Y/2)
-										paint.FillShape(gtx.Ops, c, clip.Ellipse(image.Rect(center.X-r, center.Y-r, center.X+r, center.Y+r)).Op(gtx.Ops))
-										return layout.Dimensions{Size: size}
-									})
-								}))
-							}
-							return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, children...)
-						}),
-						layout.Rigid(button(a.theme, &a.featureNext, "→", false).Layout),
-					)
-				})
-			}),
-		)
-	})
-}
-
-func (a *App) featureSlide(gtx layout.Context, item model.Application) layout.Dimensions {
-	a.loadMetadata(item)
-	display := a.enriched(item)
-	return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-		layout.Flexed(0.42, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: unit.Dp(24), Left: unit.Dp(26), Right: unit.Dp(14), Bottom: unit.Dp(14)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				size := unit.Sp(38)
-				if gtx.Constraints.Max.X < gtx.Dp(unit.Dp(280)) {
-					size = 30
-				}
-				name := item.Name
-				if item.ID == "gimp" {
-					name = "GIMP"
-				}
-				title := label(a.theme, size, name, colors.bright)
-				title.Font.Typeface = "Geologica"
-				title.Font.Weight = font.Normal
-				title.MaxLines = 1
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(label(a.theme, unit.Sp(12), "Featured", colors.subtle).Layout),
-					layout.Rigid(layout.Spacer{Height: unit.Dp(17)}.Layout),
-					layout.Rigid(title.Layout),
-					layout.Rigid(layout.Spacer{Height: unit.Dp(10)}.Layout),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						l := label(a.theme, unit.Sp(14), display.Summary, colors.subtle)
-						l.MaxLines = 2
-						return l.Layout(gtx)
-					}),
-					layout.Rigid(layout.Spacer{Height: unit.Dp(12)}.Layout),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if item.Ecosystem == nil || item.Supports(a.selected) {
-							return layout.Dimensions{}
-						}
-						return label(a.theme, unit.Sp(12), item.Ecosystem.Status, colors.subtle).Layout(gtx)
-					}),
-				)
-			})
-		}),
-		layout.Flexed(0.58, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: unit.Dp(16), Right: unit.Dp(18), Bottom: unit.Dp(12), Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				indices := a.screenshotIndices(item.ID)
-				index := 0
-				if len(indices) > 0 {
-					index = indices[0]
-				}
-				return a.previewImage(gtx, item, index)
-			})
-		}),
-	)
-}
-
-func (a *App) discoveryCollection(gtx layout.Context, title string, ids []string, flat bool) layout.Dimensions {
-	return a.discoveryCollectionWithMark(gtx, title, "", ids, flat)
-}
-
 func (a *App) discoveryCollectionWithMark(gtx layout.Context, title, mark string, ids []string, flat bool) layout.Dimensions {
 	apps := a.curatedApps(ids)
 	if len(apps) == 0 {
@@ -329,7 +149,7 @@ func (a *App) discoveryTile(gtx layout.Context, item model.Application, flat boo
 	if flat {
 		bg = colors.bg
 	}
-	if click.Hovered() || gtx.Focused(click) {
+	if lit(gtx, click) {
 		bg = blendColor(bg, colors.accent, 0.07)
 	}
 	gtx.Constraints.Min.Y = gtx.Dp(unit.Dp(102))
@@ -337,7 +157,7 @@ func (a *App) discoveryTile(gtx layout.Context, item model.Application, flat boo
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.LabelOp(item.Name + ", " + item.Summary).Add(gtx.Ops)
 		return a.hoverLift(gtx, item.ID, click, func(gtx layout.Context) layout.Dimensions {
-			return roundedBackground(gtx, bg, unit.Dp(8), func(gtx layout.Context) layout.Dimensions {
+			return roundedBackground(gtx, bg, func(gtx layout.Context) layout.Dimensions {
 				return layout.UniformInset(unit.Dp(14)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.applicationIcon(gtx, item, 44) }),
@@ -367,10 +187,6 @@ func (a *App) discoveryTile(gtx layout.Context, item model.Application, flat boo
 			})
 		})
 	})
-}
-
-func (a *App) softwareRow(gtx layout.Context, item model.Application) layout.Dimensions {
-	return a.discoveryTile(gtx, item, true)
 }
 
 func (a *App) navigate(view string) {

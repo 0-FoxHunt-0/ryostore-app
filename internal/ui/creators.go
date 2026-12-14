@@ -20,6 +20,7 @@ import (
 
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 const viewCreators = "creators"
@@ -78,9 +79,17 @@ func (a *App) creatorAvatar(gtx layout.Context, name string, side unit.Dp) layou
 		return layout.Dimensions{}
 	}
 	gtx.Constraints = layout.Exact(image.Pt(size, size))
-	return cutPanel(gtx, colors.surface2, withAlpha(colors.line, 120), min(side/8, 8), func(gtx layout.Context) layout.Dimensions {
+	corner, plate := float32(min(side/8, 8)), colors.surface2
+	if !engraved() {
+		spec := sharedTheme.Spec()
+		corner, plate = spec.Corner.Tile, sharedTheme.Paint(spec.Paint.NavOn, colors.surface)
+	}
+	return surface(gtx, plate, withAlpha(colors.line, 120), corner, func(gtx layout.Context) layout.Dimensions {
 		if avatar, ok := creatorAvatars[creatorKey(name)]; ok {
 			return widget.Image{Src: avatar, Fit: widget.Contain, Position: layout.Center}.Layout(gtx)
+		}
+		if !engraved() {
+			return layout.Center.Layout(gtx, heading(a.theme, unit.Sp(choose(side > 100, 34, 18)), initials(name), sharedTheme.R.Paint(sharedTheme.Spec().Paint.NavOnInk)).Layout)
 		}
 		creatorMicrographics(gtx, gtx.Constraints.Max, name, colors.subtle)
 		return layout.Center.Layout(gtx, monoMediumLabel(a.theme, 14, initials(name), colors.accent).Layout)
@@ -96,6 +105,14 @@ func plural(n int, noun string) string {
 		return "1 " + noun
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// submissions counts with Lithic's two figures, or in plain words.
+func submissions(n int) string {
+	if engraved() {
+		return fmt.Sprintf("%02d submissions", n)
+	}
+	return plural(n, "submission")
 }
 
 func creatorKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
@@ -193,7 +210,7 @@ func (a *App) creatorLink(gtx layout.Context, id, name string, ink color.NRGBA) 
 		semantic.LabelOp("View submissions by " + name).Add(gtx.Ops)
 		pointer.CursorPointer.Add(gtx.Ops)
 		fg := ink
-		if click.Hovered() || gtx.Focused(click) {
+		if lit(gtx, click) {
 			fg = colors.accent
 		}
 		l := monoLabel(a.theme, 12, name, fg)
@@ -223,11 +240,14 @@ func (a *App) heroAttribution(gtx layout.Context, id, author, version string, in
 		l.MaxLines = 1
 		return l.Layout(gtx)
 	}
+	if version != "" {
+		version = "  ·  " + version
+	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.creatorLink(gtx, id, credit.Login, ink)
 		}),
-		layout.Rigid(monoLabel(a.theme, 12, strings.TrimSpace("  ·  "+version), ink).Layout),
+		layout.Rigid(monoLabel(a.theme, 12, version, ink).Layout),
 	)
 }
 
@@ -237,12 +257,12 @@ func (a *App) heroAttribution(gtx layout.Context, id, author, version string, in
 func (a *App) creatorCard(gtx layout.Context, p creatorProfile) layout.Dimensions {
 	key := creatorKey(p.name)
 	click := a.desktopClickable("creator-directory:" + key)
-	open := a.desktopClickable("creator-open:" + key)
+	open := a.desktopPlaque("creator-open:" + key)
 	if click.Clicked(gtx) || open.Clicked(gtx) {
 		a.openCreator(p.name)
 		gtx.Execute(op.InvalidateCmd{})
 	}
-	hot := click.Hovered() || open.Hovered() || gtx.Focused(click) || gtx.Focused(open)
+	hot := lit(gtx, click) || lit(gtx, &open.Click)
 	border := withAlpha(colors.line, 160)
 	if hot {
 		border = colors.accent
@@ -271,7 +291,7 @@ func (a *App) creatorCard(gtx layout.Context, p creatorProfile) layout.Dimension
 								}),
 								layout.Rigid(layout.Spacer{Height: 4}.Layout),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									l := monoLabel(a.theme, 11, fmt.Sprintf("%02d submissions", p.total()), colors.subtle)
+									l := monoLabel(a.theme, 11, submissions(p.total()), colors.subtle)
 									l.MaxLines = 1
 									return l.Layout(gtx)
 								}),
@@ -294,13 +314,13 @@ func (a *App) creatorCard(gtx layout.Context, p creatorProfile) layout.Dimension
 
 // creatorActions is the card's foot: the profile action and a small GitHub
 // mark that opens the creator's page in the browser.
-func (a *App) creatorActions(gtx layout.Context, p creatorProfile, open *widget.Clickable) layout.Dimensions {
+func (a *App) creatorActions(gtx layout.Context, p creatorProfile, open *kit.Plaque) layout.Dimensions {
 	gh := a.desktopClickable("creator-github:" + creatorKey(p.name))
 	if gh.Clicked(gtx) {
 		openLink(creatorGitHubURL(p.name))
 	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Flexed(1, button(a.theme, open, "View submissions", true).Layout),
+		layout.Flexed(1, small(a.theme, open, "View submissions", engraved())),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			side := gtx.Dp(38)
@@ -309,7 +329,7 @@ func (a *App) creatorActions(gtx layout.Context, p creatorProfile, open *widget.
 				semantic.LabelOp("Open " + p.name + " on GitHub").Add(gtx.Ops)
 				pointer.CursorPointer.Add(gtx.Ops)
 				ink, edge := colors.subtle, withAlpha(colors.line, 160)
-				if gh.Hovered() || gtx.Focused(gh) {
+				if lit(gtx, gh) {
 					ink, edge = colors.accent, colors.accent
 				}
 				return cardSurface(gtx, color.NRGBA{}, edge, 8, 8, 8, 8, func(gtx layout.Context) layout.Dimensions {
@@ -334,7 +354,7 @@ func (a *App) creatorPage(gtx layout.Context) layout.Dimensions {
 	var rows []layout.Widget
 	if a.creatorSelected == "" {
 		rows = append(rows, func(gtx layout.Context) layout.Dimensions {
-			return label(a.theme, 14, "Browse available submissions from Ryostore contributors.", colors.subtle).Layout(gtx)
+			return layout.Inset{Bottom: choose(engraved(), unit.Dp(0), 12)}.Layout(gtx, label(a.theme, 14, "Browse available submissions from Ryostore contributors.", colors.subtle).Layout)
 		})
 		cols := max(1, min(4, gtx.Constraints.Max.X/gtx.Dp(220)))
 		var shown []creatorProfile

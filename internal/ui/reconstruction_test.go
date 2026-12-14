@@ -1,29 +1,30 @@
 package ui
 
 import (
+	"testing"
+	"time"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/paint"
-	"gioui.org/unit"
-	"gioui.org/widget"
 	"github.com/Ryoku-dev/ryostore-app/internal/catalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/Ryoku-dev/ryostore-app/internal/provider"
 	"github.com/Ryoku-dev/ryostore-app/internal/service"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
-	"image"
-	"testing"
-	"time"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 func storefrontFixture(t *testing.T) *App {
 	t.Helper()
+	// the style worn by whoever runs the tests must not decide them
+	newDesktopFiles(t).wear()
 	c, err := catalog.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	return &App{catalog: c, service: service.New(c), state: &state.Store{}, selected: model.DistroNixOS, theme: newTheme(), source: sourceAll, category: "All", view: viewBrowse,
-		cardButtons: map[string]*widget.Clickable{}, images: map[string]paint.ImageOp{}, screenshots: map[string]map[int]paint.ImageOp{}}
+		cardButtons: map[string]*kit.Click{}, images: map[string]paint.ImageOp{}, screenshots: map[string]map[int]paint.ImageOp{}}
 }
 
 func TestOfficialSearchUsesHyperionProvider(t *testing.T) {
@@ -38,18 +39,6 @@ func TestOfficialSearchUsesHyperionProvider(t *testing.T) {
 			if v.FlakeRef != catalog.HyperionAppsFlake || v.Kind != model.ProviderNixProfile {
 				t.Fatal("search offered a legacy provider")
 			}
-		}
-	}
-}
-
-func TestFeaturedLayoutFitsDesktopAndCompactWidths(t *testing.T) {
-	a := storefrontFixture(t)
-	for _, width := range []int{620, 860, 1120} {
-		var ops op.Ops
-		gtx := layout.Context{Ops: &ops, Now: time.Now(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, 700)}}
-		dims := a.collectionFeature(gtx)
-		if dims.Size.X > width || dims.Size.Y > 320 {
-			t.Fatalf("feature overflow at %d: %v", width, dims.Size)
 		}
 	}
 }
@@ -123,17 +112,14 @@ func TestDeclarativePreferenceSelectsGuidanceWithoutAHelper(t *testing.T) {
 
 func TestCarouselWrapAndReducedMotion(t *testing.T) {
 	a := storefrontFixture(t)
-	count := len(a.featuredApplications())
-	if count < 3 {
-		t.Fatal("featured selection too small")
-	}
+	const count = 3
 	a.reducedMotion.Value = true
-	a.changeFeature(-1)
-	if a.featureIndex != count-1 || !a.featureMotionStart.IsZero() {
+	a.selectPromo(-1, count, time.Now())
+	if a.promoIndex != count-1 || !a.promoStart.IsZero() {
 		t.Fatal("manual wrap or reduced motion failed")
 	}
-	a.changeFeature(1)
-	if a.featureIndex != 0 {
+	a.selectPromo(a.promoIndex+1, count, time.Now())
+	if a.promoIndex != 0 {
 		t.Fatal("carousel did not wrap forwards")
 	}
 }
@@ -157,14 +143,7 @@ func TestSkipSetupPreservesExistingPreferences(t *testing.T) {
 	}
 }
 
-func TestScreenshotPreviewUsesWideFrame(t *testing.T) {
-	for _, bounds := range []image.Point{{560, 240}, {713, 399}, {273, 221}, {640, 400}} {
-		size := previewFrameSize(bounds)
-		if size.X <= 0 || size.Y <= 0 || size.X > bounds.X || size.Y > bounds.Y || size.Y != (size.X*9+8)/16 {
-			t.Fatalf("invalid 16:9 preview frame: %v in %v", size, bounds)
-		}
-	}
-
+func TestSuppliedScreenshotsKeepTheirSize(t *testing.T) {
 	a := storefrontFixture(t)
 	a.loadLocalPreview("ryoku:ryotunes")
 	if got := a.screenshotIndices("ryoku:ryotunes"); len(got) != 4 {
@@ -181,7 +160,7 @@ func TestScreenshotPreviewUsesWideFrame(t *testing.T) {
 func TestMethodSelectionUpdatesBeforeDetailLayout(t *testing.T) {
 	a := storefrontFixture(t)
 	a.variantSelection = map[string]int{"test": 0}
-	a.providerButtons = map[string]*widget.Clickable{}
+	a.providerButtons = map[string]*kit.Click{}
 	item := model.Application{ID: "test", Variants: map[model.Distro][]model.Variant{model.DistroNixOS: {
 		{Kind: model.ProviderNixConfig, Package: "first"}, {Kind: model.ProviderNixConfig, Package: "second"},
 	}}}

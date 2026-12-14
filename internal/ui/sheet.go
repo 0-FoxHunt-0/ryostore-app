@@ -11,11 +11,8 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
-	"gioui.org/widget/material"
 
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
-	"github.com/Ryoku-dev/ryostore-app/internal/model"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 )
 
@@ -27,12 +24,6 @@ type sheetPageMeta struct {
 	code          string
 	ordinalAt     int
 	ordinalOf     int
-}
-
-type sheetSpecFact struct {
-	label string
-	value string
-	lit   bool
 }
 
 func desktopCategoryGloss(id string) string {
@@ -281,163 +272,10 @@ func (a *App) sheetScrollProgress() float32 {
 	return max(0, min(1, p))
 }
 
-func (a *App) headerSpecFacts() []sheetSpecFact {
-	distro := strings.ToUpper(string(a.selected))
-	if distro == "" || distro == string(model.DistroUnknown) {
-		distro = "LINUX"
-	}
-	switch {
-	case a.view == viewDiscover:
-		if !a.sourceChoices().Customisations {
-			return []sheetSpecFact{{label: "APPS", value: formatCount(a.catalogTotal)}, {label: "INSTALLED", value: kit.Pad2(a.visibleInstalledCount(false))}, {label: "HOST", value: distro}}
-		}
-		subshells := 0
-		components := 0
-		for _, e := range a.desktopEntries {
-			if e.ProductCategory() != "subshells" {
-				continue
-			}
-			if e.Part == "" {
-				subshells++
-			} else {
-				components++
-			}
-		}
-		return []sheetSpecFact{
-			{label: "SUBSHELLS", value: kit.Pad2(subshells)},
-			{label: "COMPONENTS", value: fmt.Sprintf("%d", components)},
-			{label: "INSTALLED", value: kit.Pad2(len(a.desktopReceipts)), lit: len(a.desktopReceipts) > 0},
-			{label: "HOST", value: distro},
-		}
-	case a.view == "desktop:installed":
-		allItems := a.prepareInstalledReceipts(a.query.Text())
-		updates, subshells, packs := 0, 0, 0
-		for _, item := range allItems {
-			if item.hasUpdate {
-				updates++
-			}
-			switch item.baseBucket {
-			case "subshells":
-				subshells++
-			case "components":
-				packs++
-			}
-		}
-		return []sheetSpecFact{
-			{label: "COLLECTIONS", value: kit.Pad2(len(a.desktopReceipts))},
-			{label: "UPDATES", value: kit.Pad2(updates), lit: updates > 0},
-			{label: "SUBSHELLS", value: kit.Pad2(subshells)},
-			{label: "PACKS", value: kit.Pad2(packs)},
-		}
-	case isDesktopView(a.view):
-		cat := strings.TrimPrefix(a.view, desktopPrefix)
-		if cat == "all" {
-			cat = ""
-		}
-		entries := desktopcatalog.BrowseFilter(a.desktopEntries, cat, a.query.Text())
-		return []sheetSpecFact{
-			{label: "LISTINGS", value: fmt.Sprintf("%d", len(entries))},
-			{label: "INSTALLED", value: kit.Pad2(len(a.desktopReceipts)), lit: len(a.desktopReceipts) > 0},
-			{label: "HOST", value: distro},
-		}
-	case a.view == viewBrowse:
-		a.ensureDiscoverCache()
-		return []sheetSpecFact{
-			{label: "CATALOGUE", value: formatCount(a.discoverCount)},
-			{label: "SOURCE", value: strings.ToUpper(softwareViewLabel(a.source))},
-			{label: "INSTALLED", value: fmt.Sprintf("%d", a.visibleInstalledCount(false)), lit: a.visibleInstalledCount(false) > 0},
-		}
-	case a.view == viewInstalled:
-		return []sheetSpecFact{
-			{label: "APPS", value: fmt.Sprintf("%d", a.visibleInstalledCount(false))},
-			{label: "UPDATES", value: fmt.Sprintf("%d", a.visibleInstalledCount(true)), lit: a.visibleInstalledCount(true) > 0},
-			{label: "HOST", value: distro},
-		}
-	case a.view == viewUpdates:
-		return []sheetSpecFact{
-			{label: "PENDING", value: fmt.Sprintf("%d", a.visibleInstalledCount(true)), lit: a.visibleInstalledCount(true) > 0},
-			{label: "INSTALLED", value: fmt.Sprintf("%d", a.visibleInstalledCount(false))},
-			{label: "HOST", value: distro},
-		}
-	case a.view == viewPreferences:
-		return []sheetSpecFact{
-			{label: "HOST", value: distro},
-			{label: "DESIGN", value: strings.ToUpper(desktopLook.Design.String())},
-			{label: "GLOSS", value: choose(desktopLook.Gloss, "ON", "OFF")},
-		}
-	default:
-		return nil
-	}
-}
-
-func drawSpecFacts(gtx layout.Context, th *material.Theme, facts []sheetSpecFact) layout.Dimensions {
-	if len(facts) == 0 {
-		return layout.Dimensions{}
-	}
-	children := make([]layout.FlexChild, 0, len(facts)*2)
-	for i, fact := range facts {
-		fact := fact
-		if i > 0 {
-			children = append(children, layout.Rigid(layout.Spacer{Width: unit.Dp(18)}.Layout))
-		}
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			valInk := colors.bright
-			if fact.lit {
-				valInk = colors.accent
-			}
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Baseline}.Layout(gtx,
-				layout.Rigid(monoLabel(th, 11, fact.label, colors.dim).Layout),
-				layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
-				layout.Rigid(monoMediumLabel(th, 11, fact.value, valInk).Layout),
-			)
-		}))
-	}
-	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children...)
-}
-
-func drawTategaki(gtx layout.Context, th *material.Theme, gloss, categoryGloss string) layout.Dimensions {
-	if gloss == "" {
-		return layout.Dimensions{}
-	}
-	var children []layout.FlexChild
-	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		w := max(1, gtx.Dp(1))
-		h := gtx.Dp(18)
-		paint.FillShape(gtx.Ops, colors.accent, clip.Rect(image.Rect(0, 0, w, h)).Op())
-		return layout.Dimensions{Size: image.Pt(w, h)}
-	}))
-	for _, r := range gloss {
-		ch := string(r)
-		children = append(children,
-			layout.Rigid(layout.Spacer{Height: unit.Dp(3)}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return jpLabel(th, 18, ch, colors.subtle).Layout(gtx)
-			}),
-		)
-	}
-	if categoryGloss != "" && categoryGloss != gloss {
-		children = append(children,
-			layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				s := gtx.Dp(3)
-				paint.FillShape(gtx.Ops, colors.dim, clip.Rect(image.Rect(0, 0, s, s)).Op())
-				return layout.Dimensions{Size: image.Pt(s, s)}
-			}),
-		)
-		for _, r := range categoryGloss {
-			ch := string(r)
-			children = append(children,
-				layout.Rigid(layout.Spacer{Height: unit.Dp(3)}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return jpLabel(th, 11, ch, colors.dim).Layout(gtx)
-				}),
-			)
-		}
-	}
-	return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx, children...)
-}
-
 func (a *App) ruledSectionHead(gtx layout.Context, title, mark string) layout.Dimensions {
+	if !engraved() {
+		return heading(a.theme, 18, title, colors.bright).Layout(gtx)
+	}
 	titleGtx := gtx
 	titleGtx.Constraints.Min = image.Point{}
 	titleRec := op.Record(gtx.Ops)
@@ -469,7 +307,7 @@ func (a *App) ruledSectionHead(gtx layout.Context, title, mark string) layout.Di
 }
 
 func drawCornerTicks(gtx layout.Context, size image.Point, ink color.NRGBA) {
-	if size.X <= 0 || size.Y <= 0 {
+	if size.X <= 0 || size.Y <= 0 || !engraved() {
 		return
 	}
 	arm := gtx.Dp(10)
@@ -498,56 +336,6 @@ func drawCornerTicks(gtx layout.Context, size image.Point, ink color.NRGBA) {
 	}
 }
 
-var code39Glyphs = map[rune]string{
-	'0': "bwbWBwBwb", '1': "BwbWbwbwB", '2': "bwBWbwbwB", '3': "BwBWbwbwb",
-	'4': "bwbWBwbwB", '5': "BwbWBwbwb", '6': "bwBWBwbwb", '7': "bwbWbwBwB",
-	'8': "BwbWbwBwb", '9': "bwBWbwBwb", 'A': "BwbwbWbwB", 'B': "bwBwbWbwB",
-	'C': "BwBwbWbwb", 'D': "bwbwBWbwB", 'E': "BwbwBWbwb", 'F': "bwBwBWbwb",
-	'G': "bwbwbWBwB", 'H': "BwbwbWBwb", 'I': "bwBwbWBwb", 'J': "bwbwBWBwb",
-	'K': "BwbwbwbWB", 'L': "bwBwbwbWB", 'M': "BwBwbwbWb", 'N': "bwbwBwbWB",
-	'O': "BwbwBwbWb", 'P': "bwBwBwbWb", 'Q': "bwbwbwBWB", 'R': "BwbwbwBWb",
-	'S': "bwBwbwBWb", 'T': "bwbwBwBWb", 'U': "BWbwbwbwB", 'V': "bWBwbwbwB",
-	'W': "BWBwbwbwb", 'X': "bWbwBwbwB", 'Y': "BWbwBwbwb", 'Z': "bWBwBwbwb",
-	'-': "bWbwbwBwB", '.': "BWbwbwBwb", ' ': "bWBwbwBwb", '*': "bWbwBwBwb",
-}
-
-func drawCode39Barcode(gtx layout.Context, text string, ink color.NRGBA, barHeight, unitDp int) layout.Dimensions {
-	clean := strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' {
-			r -= 'a' - 'A'
-		}
-		if _, ok := code39Glyphs[r]; ok && r != '*' {
-			return r
-		}
-		return '-'
-	}, text)
-	if len(clean) > 14 {
-		clean = clean[:14]
-	}
-	coded := "*" + clean + "*"
-	h := max(1, gtx.Dp(unit.Dp(barHeight)))
-	u := max(1, gtx.Dp(unit.Dp(unitDp)))
-	x := 0
-	for _, ch := range coded {
-		g, ok := code39Glyphs[ch]
-		if !ok {
-			continue
-		}
-		for _, bar := range g {
-			w := u
-			if bar == 'B' || bar == 'W' {
-				w = 3 * u
-			}
-			if bar == 'b' || bar == 'B' {
-				paint.FillShape(gtx.Ops, ink, clip.Rect(image.Rect(x, 0, x+w, h)).Op())
-			}
-			x += w
-		}
-		x += u
-	}
-	return layout.Dimensions{Size: image.Pt(x, h)}
-}
-
 func (a *App) footerStatus() (string, color.NRGBA) {
 	if a.catalogLoading {
 		return "Syncing catalogue", colors.subtle
@@ -561,49 +349,5 @@ func (a *App) footerStatus() (string, color.NRGBA) {
 	if a.statusBad && a.status != "" {
 		return a.status, colors.bad
 	}
-	if a.desktopSynced && a.sourceChoices().Customisations {
-		return "RYOSTORE · SYNCED", colors.dim
-	}
-	rev := desktopcatalog.Revision()
-	if len(rev) > 7 {
-		rev = rev[:7]
-	}
-	if rev != "" {
-		return "RYOSTORE · REV " + strings.ToUpper(rev), colors.dim
-	}
-	return "RYOSTORE", colors.dim
-}
-
-func (a *App) sheetColophon(gtx layout.Context, meta sheetPageMeta) layout.Dimensions {
-	status, statusColor := a.footerStatus()
-	activeWork := a.catalogLoading || a.scanBusy || a.busy || a.desktopJob != ""
-	row := func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				l := monoLabel(a.theme, 10, status, statusColor)
-				l.MaxLines = 1
-				return l.Layout(gtx)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if !desktopLook.Gloss || gtx.Constraints.Max.X < gtx.Dp(480) {
-					return layout.Dimensions{}
-				}
-				return layout.Inset{Right: unit.Dp(14)}.Layout(gtx, jpLabel(a.theme, 11, "力と美のために", colors.dim).Layout)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return drawCode39Barcode(gtx, meta.code, colors.dim, 9, 1)
-			}),
-		)
-	}
-	if !activeWork {
-		return row(gtx)
-	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Bottom: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return drawActivityShimmer(gtx, gtx.Constraints.Max.X, colors.accent)
-			})
-		}),
-		layout.Rigid(row),
-	)
+	return "", colors.dim
 }

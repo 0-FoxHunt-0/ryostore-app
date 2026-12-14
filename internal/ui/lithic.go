@@ -8,7 +8,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/design"
 	lithicpalette "github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	lithictheme "github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
@@ -27,10 +27,15 @@ var colors = paletteFor(desktopLook)
 func paletteFor(d lithicpalette.Desktop) palette {
 	r := d.Roles
 	planes := r.Planes(d.Design)
+	faint := r.Fg3
+	if design.For(d.Design).Look.Layer {
+		// the faintest ink is too weak for small text on a tonal card
+		faint = r.Fg2
+	}
 	return palette{
 		bg: planes.Pane, rail: planes.Side, surface: planes.Card, surface2: r.Stone3,
 		raised: r.Stone4, line: r.Vein, strong: r.Edge,
-		bright: r.Fg, cream: r.Fg, subtle: r.Fg2, dim: r.Fg3, faint: r.Fg3,
+		bright: r.Fg, cream: r.Fg, subtle: r.Fg2, dim: faint, faint: faint,
 		bone: r.Sel, inkOnBone: r.OnSel, accent: r.Sel, accentInk: r.OnSel,
 		gold: r.Gold, ok: r.Jade, bad: r.Jasper,
 	}
@@ -57,6 +62,9 @@ func cutPanel(gtx layout.Context, bg, border color.NRGBA, cut unit.Dp, content l
 }
 
 func artClip(gtx layout.Context, size image.Point) clip.Op {
-	cut := min(gtx.Dp(8), min(size.X, size.Y)/2)
-	return clip.Outline{Path: kit.Shape(gtx, sharedTheme, image.Rectangle{Max: size}, cut, cut, cut, cut)}.Op()
+	corner := float32(8)
+	if !engraved() {
+		corner = sharedTheme.Spec().Corner.Tile
+	}
+	return partClip(gtx, image.Rectangle{Max: size}, corner)
 }

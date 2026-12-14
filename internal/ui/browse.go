@@ -2,15 +2,16 @@ package ui
 
 import (
 	"image"
+	"slices"
 	"strings"
 	"time"
 
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
-	"gioui.org/widget"
-	"gioui.org/widget/material"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
@@ -23,6 +24,7 @@ func (a *App) browse(gtx layout.Context) layout.Dimensions {
 	a.ensureDiscoverCache()
 	return layout.Stack{Alignment: layout.NE}.Layout(gtx,
 		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = gtx.Constraints.Max
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(a.categoryControls),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -53,12 +55,12 @@ func (a *App) browse(gtx layout.Context) layout.Dimensions {
 
 func (a *App) sourcePopover(gtx layout.Context) layout.Dimensions {
 	if !a.motionReduced() && !a.sourcePopoverMotion.IsZero() {
-		t := float32(gtx.Now.Sub(a.sourcePopoverMotion)) / float32(200*time.Millisecond)
+		t := float32(gtx.Now.Sub(a.sourcePopoverMotion)) / float32(took(200*time.Millisecond, sharedTheme.Motion.MenuIn))
 		if t >= 1 {
 			a.sourcePopoverMotion = time.Time{}
 		} else {
 			t = max(0, t)
-			v := anim.EaseChisel(t)
+			v := ease(t)
 			dy := -int(float32(gtx.Dp(10)) * (1 - v))
 			defer paint.PushOpacity(gtx.Ops, anim.EaseOutCubic(t)).Pop()
 			defer op.Offset(image.Pt(0, dy)).Push(gtx.Ops).Pop()
@@ -70,31 +72,48 @@ func (a *App) sourcePopover(gtx layout.Context) layout.Dimensions {
 	gtx.Constraints.Max.X = width
 	gtx.Constraints.Min.Y = 0
 	a.sourceSurface.Clicked(gtx)
-	return a.sourceSurface.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return widget.Border{Color: colors.strong, Width: unit.Dp(1), CornerRadius: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return roundedBackground(gtx, colors.raised, unit.Dp(8), func(gtx layout.Context) layout.Dimensions {
-				return layout.UniformInset(unit.Dp(18)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(heading(a.theme, unit.Sp(16), "Installation sources", colors.bright).Layout),
-						layout.Rigid(layout.Spacer{Height: unit.Dp(10)}.Layout),
-						layout.Rigid(a.sourceRail),
-						layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							if a.advanced.Update(gtx) {
-								a.source = sourceAll
-								a.invalidateDiscoverCache()
-								a.refreshCatalogStats()
-							}
-							style := material.CheckBox(a.theme, &a.advanced, "Advanced sources")
-							style.TextSize = unit.Sp(13)
-							return style.Layout(gtx)
-						}),
-						layout.Rigid(label(a.theme, unit.Sp(11), "Compatible with this system. Esc to close.", colors.subtle).Layout),
-					)
-				})
+	return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		size := gtx.Constraints.Min
+		kit.OverlaySurface(gtx, sharedTheme, image.Rectangle{Max: size})
+		return layout.Dimensions{Size: size}
+	}, func(gtx layout.Context) layout.Dimensions {
+		return a.sourceSurface.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.UniformInset(unit.Dp(18)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(heading(a.theme, unit.Sp(16), "Installation sources", colors.bright).Layout),
+					layout.Rigid(layout.Spacer{Height: unit.Dp(10)}.Layout),
+					layout.Rigid(a.sourceRail),
+					layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						dims := a.switchLine(gtx, &a.advanced, "Advanced sources")
+						if a.advanced.Changed() {
+							a.source = sourceAll
+							a.invalidateDiscoverCache()
+							a.refreshCatalogStats()
+						}
+						return dims
+					}),
+					layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
+					layout.Rigid(label(a.theme, unit.Sp(11), "Compatible with this system. Esc to close.", colors.subtle).Layout),
+				)
 			})
 		})
 	})
+}
+
+// switchLine is a switch at the end of its words.
+func (a *App) switchLine(gtx layout.Context, toggle *kit.Toggle, text string) layout.Dimensions {
+	record := op.Record(gtx.Ops)
+	dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Flexed(1, label(a.theme, 13, text, colors.bright).Layout),
+		layout.Rigid(layout.Spacer{Width: 12}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return toggle.Layout(gtx, sharedTheme) }),
+	)
+	call := record.Stop()
+	defer clip.Rect{Max: dims.Size}.Push(gtx.Ops).Pop()
+	semantic.LabelOp(text).Add(gtx.Ops)
+	call.Add(gtx.Ops)
+	return dims
 }
 
 func (a *App) categoryControls(gtx layout.Context) layout.Dimensions {
@@ -117,11 +136,12 @@ func (a *App) categoryControls(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Max.Y = gtx.Dp(unit.Dp(38))
 				return a.browseCatTabStrip(gtx, cats)
 			}),
+			layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if a.moreCategoriesButton.Clicked(gtx) {
 					a.moreCategories = !a.moreCategories
 				}
-				return button(a.theme, &a.moreCategoriesButton, choose(a.moreCategories, "Fewer", "More categories"), false).Layout(gtx)
+				return small(a.theme, &a.moreCategoriesButton, choose(a.moreCategories, "Fewer", "More categories"), false)(gtx)
 			}),
 		)
 	})
@@ -130,6 +150,17 @@ func (a *App) categoryControls(gtx layout.Context) layout.Dimensions {
 func (a *App) browseCatTabStrip(gtx layout.Context, cats []string) layout.Dimensions {
 	if len(cats) == 0 {
 		return layout.Dimensions{}
+	}
+	choose := func(cat string) {
+		if !strings.EqualFold(a.category, cat) {
+			a.category = cat
+			a.list.Position = layout.Position{}
+			a.browseCatMotion = gtx.Now
+		}
+	}
+	if !engraved() {
+		selected := max(0, slices.IndexFunc(cats, func(cat string) bool { return strings.EqualFold(a.category, cat) }))
+		return a.choiceChips(gtx, "categories", cats, nil, selected, func(i int) { choose(cats[i]) })
 	}
 	type measuredCat struct {
 		call        op.CallOp
@@ -147,19 +178,15 @@ func (a *App) browseCatTabStrip(gtx layout.Context, cats []string) layout.Dimens
 
 	for i, cat := range cats {
 		if a.categoryButtons[cat] == nil {
-			a.categoryButtons[cat] = new(widget.Clickable)
+			a.categoryButtons[cat] = new(kit.Click)
 		}
 		click := a.categoryButtons[cat]
 		if click.Clicked(gtx) {
-			if !strings.EqualFold(a.category, cat) {
-				a.category = cat
-				a.list.Position = layout.Position{}
-				a.browseCatMotion = gtx.Now
-			}
+			choose(cat)
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		active := strings.EqualFold(a.category, cat)
-		hovered := click.Hovered() || gtx.Focused(click)
+		hovered := lit(gtx, click)
 		fg := colors.subtle
 		if active {
 			fg = colors.accent

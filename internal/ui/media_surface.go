@@ -18,25 +18,62 @@ func mediaSurface(gtx layout.Context, bg, border color.NRGBA, content layout.Wid
 	return outlinedSurface(gtx, bg, border, 8, content)
 }
 
-func outlinedSurface(gtx layout.Context, bg, border color.NRGBA, radius unit.Dp, content layout.Widget) layout.Dimensions {
+// outlinedSurface is a card. Lithic cuts it and takes the tones it is given; the
+// other styles have one card, with their own tone, corner and edge.
+func outlinedSurface(gtx layout.Context, bg, border color.NRGBA, cut unit.Dp, content layout.Widget) layout.Dimensions {
+	corner := float32(cut)
+	if !engraved() {
+		spec := sharedTheme.Spec()
+		gtx = onCard(gtx)
+		corner, bg, border = spec.Corner.Card, colors.surface, sharedTheme.Paint(spec.Paint.CardStroke, colors.bg)
+	}
+	return surface(gtx, bg, border, corner, content)
+}
+
+// onCard tells the controls inside that they stand on a card: their see-through
+// fills are worked out over it. The kit only says so from its own slab, so an
+// undrawn one is asked.
+func onCard(gtx layout.Context) layout.Context {
+	record := op.Record(gtx.Ops)
+	kit.SlabContent(gtx, sharedTheme, func(inner layout.Context) layout.Dimensions {
+		gtx.Values = inner.Values
+		return layout.Dimensions{}
+	})
+	record.Stop()
+	return gtx
+}
+
+// surface fills, clips and outlines content in one of the style's corners.
+func surface(gtx layout.Context, bg, border color.NRGBA, corner float32, content layout.Widget) layout.Dimensions {
 	record := op.Record(gtx.Ops)
 	dims := content(gtx)
 	call := record.Stop()
 	bounds := image.Rectangle{Max: dims.Size}
-	cut := min(gtx.Dp(radius), min(dims.Size.X, dims.Size.Y)/2)
-	kit.Fill(gtx, sharedTheme, bounds, cut, bg)
-	mask := clip.Outline{Path: kit.Shape(gtx, sharedTheme, bounds, cut, cut, cut, cut)}.Op().Push(gtx.Ops)
+	kit.FillPart(gtx, sharedTheme, bounds, corner, bg)
+	mask := partClip(gtx, bounds, corner).Push(gtx.Ops)
 	call.Add(gtx.Ops)
 	mask.Pop()
 	if border.A != 0 {
-		kit.Stroke(gtx, sharedTheme, bounds, cut, max(1, gtx.Dp(1)), border)
+		kit.StrokePart(gtx, sharedTheme, bounds, corner, border)
 	}
 	return dims
 }
 
+// partClip is the area inside a corner, so a picture keeps its holder's shape.
+func partClip(gtx layout.Context, bounds image.Rectangle, corner float32) clip.Op {
+	side := min(gtx.Dp(unit.Dp(corner)), min(bounds.Dx(), bounds.Dy())/2)
+	if sharedTheme.Spec().Round {
+		return clip.UniformRRect(bounds, side).Op(gtx.Ops)
+	}
+	return clip.Outline{Path: kit.Shape(gtx, sharedTheme, bounds, side, side, side, side)}.Op()
+}
+
 // cardSurface is outlinedSurface with a cut per corner (px), for the creator
-// cards whose one deep foot corner is their signature.
+// cards whose one deep foot corner is their signature in Lithic.
 func cardSurface(gtx layout.Context, bg, border color.NRGBA, northwest, northeast, southeast, southwest unit.Dp, content layout.Widget) layout.Dimensions {
+	if !engraved() {
+		return outlinedSurface(gtx, bg, border, northwest, content)
+	}
 	record := op.Record(gtx.Ops)
 	dims := content(gtx)
 	call := record.Stop()

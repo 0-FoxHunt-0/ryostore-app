@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"strings"
 	"time"
 
@@ -10,44 +11,20 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 
 	"github.com/Ryoku-dev/ryostore-app/internal/catalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
-func (a *App) previewImage(gtx layout.Context, item model.Application, index int) layout.Dimensions {
-	a.loadLocalPreview(item.ID)
-	if shot, ok := a.screenshot(item.ID, index); ok {
-		size := previewFrameSize(gtx.Constraints.Max)
-		if size.X <= 0 || size.Y <= 0 {
-			return layout.Dimensions{}
-		}
-		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints = layout.Exact(size)
-			return widget.Image{Src: shot, Fit: widget.Fill}.Layout(gtx)
-		})
-	}
-	return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.applicationIcon(gtx, item, 96) })
-}
-
-func previewFrameSize(bounds image.Point) image.Point {
-	if bounds.X <= 0 || bounds.Y <= 0 {
-		return image.Point{}
-	}
-	width := min(bounds.X, bounds.Y*16/9)
-	return image.Pt(width, (width*9+8)/16)
-}
-
-func (a *App) galleryThumbButton(id string, index int) *widget.Clickable {
+func (a *App) galleryThumbButton(id string, index int) *kit.Click {
 	if a.galleryThumbButtons == nil {
-		a.galleryThumbButtons = map[string]*widget.Clickable{}
+		a.galleryThumbButtons = map[string]*kit.Click{}
 	}
 	key := fmt.Sprintf("%s:%d", id, index)
 	click := a.galleryThumbButtons[key]
 	if click == nil {
-		click = new(widget.Clickable)
+		click = new(kit.Click)
 		a.galleryThumbButtons[key] = click
 	}
 	return click
@@ -101,17 +78,17 @@ func (a *App) applicationDetail(gtx layout.Context, item model.Application) layo
 	}
 
 	catLabel := a.appCategoryLabel(item)
-	sourceLabel := "UNAVAILABLE"
+	sourceLabel := caps("Unavailable")
 	var activeVariant model.Variant
 	hasVariant := selected >= 0 && selected < len(variants)
 	if hasVariant {
 		activeVariant = variants[selected]
-		sourceLabel = strings.ToUpper(methodName(activeVariant.Kind))
+		sourceLabel = caps(methodName(activeVariant.Kind))
 		if catalog.CommunityVariant(activeVariant) {
-			sourceLabel = "UPSTREAM NIX FLAKE"
+			sourceLabel = caps("Upstream Nix flake")
 		}
 	} else if item.Ecosystem != nil && !item.Supports(a.selected) {
-		sourceLabel = strings.ToUpper(item.Ecosystem.Status)
+		sourceLabel = caps(item.Ecosystem.Status)
 	}
 
 	installed := a.appInstalled(item.ID)
@@ -270,16 +247,19 @@ func (a *App) applicationDetail(gtx layout.Context, item model.Application) layo
 		if dev == "" {
 			dev = "-"
 		}
-		host := strings.ToUpper(string(a.selected))
-		if host == "" {
-			host = "LINUX"
+		host := a.selected.DisplayName()
+		if engraved() {
+			host = strings.ToUpper(string(a.selected))
+		}
+		if a.selected == "" {
+			host = caps("Linux")
 		}
 		facts := []kit.Fact{
 			{Label: "Category", Value: catLabel},
 			{Label: "Developer", Value: dev},
 		}
 		if item.Ecosystem == nil || !item.Ecosystem.Independent {
-			facts = append(facts, kit.Fact{Label: "Source", Value: sourceLabel, Mono: true}, kit.Fact{Label: "Host", Value: host, Mono: true})
+			facts = append(facts, kit.Fact{Label: "Source", Value: sourceLabel, Mono: engraved()}, kit.Fact{Label: "Host", Value: host, Mono: engraved()})
 		}
 		return cutPanel(gtx, colors.surface, colors.line, 8, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(unit.Dp(14)).Layout(gtx, kit.Facts(sharedTheme, facts))
@@ -327,7 +307,7 @@ func (a *App) similarAppCard(gtx layout.Context, item model.Application) layout.
 		a.openDetail(item)
 		gtx.Execute(op.InvalidateCmd{})
 	}
-	hp := a.hoverProgress(gtx, "sim:"+item.ID, click.Hovered() || gtx.Focused(click))
+	hp := a.hoverProgress(gtx, "sim:"+item.ID, lit(gtx, click))
 	bg := blendColor(colors.surface, colors.surface2, 0.35+0.45*float64(hp))
 	border := blendColor(colors.line, colors.accent, float64(hp))
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -424,6 +404,21 @@ func (a *App) installationPanel(gtx layout.Context, item model.Application, sele
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
+// progressNote is a line about a change, over the style's own bar while it runs.
+func (a *App) progressNote(gtx layout.Context, text string, ink color.NRGBA, running bool) layout.Dimensions {
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(label(a.theme, 12, text, ink).Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if !running || engraved() {
+				return layout.Dimensions{}
+			}
+			return layout.Inset{Top: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return kit.BladeProgress{Fraction: -1, Active: true}.Layout(gtx, sharedTheme)
+			})
+		}),
+	)
+}
+
 func (a *App) transactionState(gtx layout.Context, item model.Application) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -440,7 +435,9 @@ func (a *App) transactionState(gtx layout.Context, item model.Application) layou
 			if a.busy {
 				text = "Working on this application…"
 			}
-			return layout.Inset{Top: unit.Dp(12)}.Layout(gtx, label(a.theme, unit.Sp(12), text, chooseColor(a.statusBad, colors.bad, colors.subtle)).Layout)
+			return layout.Inset{Top: unit.Dp(12)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return a.progressNote(gtx, text, chooseColor(a.statusBad, colors.bad, colors.subtle), a.busy)
+			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if a.failedPlan == nil || a.failedPlan.AppID != item.ID {
@@ -453,7 +450,10 @@ func (a *App) transactionState(gtx layout.Context, item model.Application) layou
 			return layout.Inset{Top: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(button(a.theme, &a.retryButton, "Try again", false).Layout),
-					layout.Rigid(material.CheckBox(a.theme, &a.transactionLogs, "Technical details").Layout),
+					layout.Rigid(layout.Spacer{Height: 10}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.switchLine(gtx, &a.transactionLogs, "Technical details")
+					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						if !a.transactionLogs.Value {
 							return layout.Dimensions{}

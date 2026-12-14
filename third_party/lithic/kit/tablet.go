@@ -11,11 +11,11 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
+	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 )
 
 // TabletContent is the content and state shown by one resource tablet.
@@ -34,8 +34,9 @@ type TabletContent struct {
 
 // Tablet is an interactive resource row in the theme's design.
 //
-// Lithic draws the documented tablet: a square stone2 plane with the tone's
-// notch at its north-west corner and a blade along its foot for progress.
+// Lithic draws the documented tablet: a stone2 plane cut mid with the tone's
+// notch at its north-west corner and a blade along its foot, inside the cuts,
+// for progress.
 // Material, Adwaita and Fluent draw a row that lies on whatever it stands on,
 // in the design's row corner (a pill in Material), with the tone as a ToneMark
 // dot and a round progress line inside its insets. In every design the pointer
@@ -151,56 +152,51 @@ func (tablet *Tablet) Layout(gtx layout.Context, th *theme.Theme, content Tablet
 		}
 		press := float32(1)
 		if tablet.Preview != StatePressed {
-			press = transitionValue(gtx, &tablet.press, realPressed, th.Motion.Press, th.Motion.Press)
+			press = transitionValue(gtx, th, &tablet.press, realPressed, th.Motion.Press, th.Motion.Press)
 		}
 		focused := realFocused || tablet.Preview == StateFocus
-		round := th.Design.Profile().Round
+		round := th.Spec().Round
 		bounds := image.Rect(0, 0, width, height)
-		cut := 0
+		selectWash, selectInk, selectQuiet := selectionInks(gtx, th)
+		under := tablet.Pane
 		if round {
-			cut = gtx.Dp(th.Cut.Small)
-		} else if !tablet.Listed {
-			FillCut(gtx.Ops, bounds, 0, th.R.Stone2)
+			gtx = tablet.drawPlane(gtx, th, bounds, selected, hover, press)
+		} else {
+			tablet.drawCut(gtx, th, bounds, selected, selectWash, hover, press)
 		}
-		selectWash, selectInk, selectQuiet := selectionInks(th)
-		if selected && !tablet.Listed {
-			Fill(gtx, th, bounds, cut, selectWash)
-		}
-		// the Hub's row shows the press wash in place of the hover wash
-		if lit := hover * (1 - press); lit > 0 {
-			Fill(gtx, th, bounds, cut, palette.WithAlpha(th.R.Hover(), lit))
-		}
-		if press > 0 {
-			Fill(gtx, th, bounds, cut, palette.WithAlpha(th.R.Press(), press))
-		}
-
 		markInk := th.R.Stone(content.Tone)
 		if content.Tone == palette.Idle {
 			markInk = color.NRGBA{}
 			if !round && !tablet.Listed {
 				// an idle Lithic tablet's corner is cut in the plane beneath it
-				markInk = tablet.Pane
+				markInk = under
 				if markInk == (color.NRGBA{}) {
 					markInk = th.Planes().Pane
 				}
 			}
 		}
-		toneMark(gtx, th, bounds, gtx.Dp(th.Cut.Notch), markInk, tablet.notch.Value(gtx))
+		// in a round row the claim already carries the tone's colour, so a dot would only repeat it
+		if !round || content.Claim == "" {
+			toneMark(gtx, th, bounds, gtx.Dp(th.Cut.Notch), markInk, tablet.notch.Value(gtx))
+		}
 
 		titleInk, quietInk := th.R.Fg, th.R.Fg3
+		if round {
+			titleInk, quietInk = th.R.Paint(th.Spec().Paint.RowInk), th.R.Fg2
+		}
 		claimInk := th.R.Stone(content.Tone)
 		if content.Tone == palette.Idle {
 			claimInk = th.R.Fg2
 		}
 		if selected {
 			titleInk, quietInk = selectInk, selectQuiet
-			if content.Tone == palette.Idle {
+			if content.Tone == palette.Idle || round {
 				claimInk = selectInk
 			}
 		}
 		body := func(gtx layout.Context) layout.Dimensions {
 			mark := func(gtx layout.Context) layout.Dimensions {
-				size := gtx.Dp(tokens.SizeTabletMark)
+				size := dp(gtx, th.Spec().Size.TabletMark)
 				gtx.Constraints = layout.Exact(image.Pt(size, size))
 				if content.Mark == nil {
 					return layout.Dimensions{Size: gtx.Constraints.Min}
@@ -224,7 +220,9 @@ func (tablet *Tablet) Layout(gtx layout.Context, th *theme.Theme, content Tablet
 				if (realHovered || focused || tablet.Preview == StateHover) && content.Action != nil {
 					return content.Action.Layout(gtx, th)
 				}
-				gtx.Constraints.Min.X = min(gtx.Constraints.Max.X, gtx.Dp(tokens.SizeTabletTrailingMin))
+				// a long proof is cut before it takes the name's room
+				gtx.Constraints.Max.X = gtx.Constraints.Max.X * 3 / 5
+				gtx.Constraints.Min.X = min(gtx.Constraints.Max.X, dp(gtx, th.Spec().Size.TabletTrailingMin))
 				return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return Label{Style: th.T.Label, Color: claimInk, MaxLines: 1, Align: text.End}.Layout(gtx, th, content.Claim)
@@ -242,23 +240,34 @@ func (tablet *Tablet) Layout(gtx layout.Context, th *theme.Theme, content Tablet
 				layout.Rigid(trailing),
 			)
 		}
-		layout.Inset{Left: tokens.SizeTabletInsetLeft, Right: tokens.SizeTabletInsetRight}.Layout(gtx, body)
+		layout.Inset{Left: unit.Dp(th.Spec().Size.TabletInsetLeft), Right: unit.Dp(th.Spec().Size.TabletInsetRight)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			if round {
+				return centerY(gtx, body)
+			}
+			return body(gtx)
+		})
 		if content.Progress >= 0 {
 			tablet.progress.Omega = 4 / float32(th.Motion.Select.Seconds())
 			tablet.progress.Rest = .001
 			tablet.progress.Set(float32(min(max(content.Progress, 0), 1)))
 			fraction := tablet.progress.Value(gtx)
-			progressHeight := max(1, gtx.Dp(tokens.SizeTabletProgress))
+			progressHeight := max(1, dp(gtx, th.Spec().Size.TabletProgress))
 			if round {
 				// a round row keeps the line inside its insets, clear of its corners
-				left := gtx.Dp(tokens.SizeTabletInsetLeft)
-				span := max(0, width-left-gtx.Dp(tokens.SizeTabletInsetRight))
+				left := dp(gtx, th.Spec().Size.TabletInsetLeft)
+				span := max(0, width-left-dp(gtx, th.Spec().Size.TabletInsetRight))
 				foot := height - gtx.Dp(th.Sp.S1)
+				rest := image.Rect(left, foot-progressHeight, left+span, foot)
+				fillPart(gtx, th, rest, even(partCorner(gtx, th, th.Spec().Corner.Progress, rest)), shown(gtx, th, th.R.Paint(th.Spec().Paint.ProgressRest)))
 				if barWidth := int(math.Round(float64(span) * float64(fraction))); barWidth > 0 {
-					FillBlade(gtx, th, image.Rect(left, foot-progressHeight, left+barWidth, foot), th.R.Lapis)
+					bar := image.Rect(left, foot-progressHeight, left+barWidth, foot)
+					fillPart(gtx, th, bar, even(partCorner(gtx, th, th.Spec().Corner.Progress, bar)), shown(gtx, th, th.R.Paint(th.Spec().Paint.Progress)))
 				}
-			} else if bladeWidth := int(math.Round(float64(width) * float64(fraction))); bladeWidth > 0 {
-				Blade(gtx.Ops, image.Rect(0, height-progressHeight, bladeWidth, height), th.R.Lapis)
+			} else if inset := gtx.Dp(th.Cut.Mid); width > 2*inset {
+				// inside the plane's cut corners
+				if bladeWidth := int(math.Round(float64(width-2*inset) * float64(fraction))); bladeWidth > 0 {
+					Blade(gtx.Ops, image.Rect(inset, height-progressHeight, inset+bladeWidth, height), th.R.Lapis)
+				}
 			}
 		}
 		return layout.Dimensions{Size: image.Pt(width, height)}
@@ -268,27 +277,60 @@ func (tablet *Tablet) Layout(gtx layout.Context, th *theme.Theme, content Tablet
 	if tablet.Preview != StateFocus {
 		focusAlpha = focusValue(gtx, th, &tablet.focus, gtx.Focused(&tablet.Click.Clickable))
 	}
-	ringCut := 0
-	if th.Design.Profile().Round {
-		ringCut = gtx.Dp(th.Cut.Small)
-	}
-	FocusRingAlpha(gtx, th, image.Rectangle{Max: dimensions.Size}, ringCut, focusAlpha)
+	ring := image.Rectangle{Max: dimensions.Size}
+	focusRing(gtx, th, ring, even(partCorner(gtx, th, th.Spec().Corner.Row, ring)), focusAlpha)
 	return dimensions
 }
 
-// selectionInks returns the Hub's selection mark in th: the wash under a
-// chosen row (Tone.select), the ink on it (Tone.selectInk) and a quiet ink
-// for its second line. On Lithic's ladder the wash is faint, so the quiet ink
-// stays fg3; an opaque container from the desktop's palette takes a quiet ink
-// of its own, as onSel2 is made for sel.
-func selectionInks(th *theme.Theme) (wash, ink, quiet color.NRGBA) {
+// drawCut is Lithic's tablet: a cut plane, the selection and the washes over it.
+func (tablet *Tablet) drawCut(gtx layout.Context, th *theme.Theme, bounds image.Rectangle, selected bool, selection color.NRGBA, hover, press float32) {
+	cut := gtx.Dp(th.Cut.Mid)
+	if !tablet.Listed {
+		Fill(gtx, th, bounds, cut, th.R.Stone2)
+		if selected {
+			Fill(gtx, th, bounds, cut, selection)
+		}
+	}
+	// the Hub's row shows the press wash in place of the hover wash
+	if lit := hover * (1 - press); lit > 0 {
+		Fill(gtx, th, bounds, cut, palette.WithAlpha(th.R.Hover(), lit))
+	}
+	if press > 0 {
+		Fill(gtx, th, bounds, cut, palette.WithAlpha(th.R.Press(), press))
+	}
+}
+
+// drawPlane is the row of every other style, its selection included, and returns the plane its
+// controls stand on.
+func (tablet *Tablet) drawPlane(gtx layout.Context, th *theme.Theme, bounds image.Rectangle, selected bool, hover, press float32) layout.Context {
+	named := &th.Spec().Paint
+	base, ink := th.R.Paint(named.RowPlane), th.R.Paint(named.RowInk)
+	if selected {
+		base, ink = th.R.Paint(named.RowOn), th.R.Paint(named.RowOnInk)
+	}
+	fill := rowFill(th, base, ink, hover, press)
+	c := even(partCorner(gtx, th, th.Spec().Corner.Row, bounds))
+	fillPart(gtx, th, bounds, c, shown(gtx, th, fill))
+	ripple(gtx, th, &tablet.Click, bounds, c, ink, fill, tablet.Preview == StatePressed)
+	return within(gtx, th, fill, false)
+}
+
+// selectionInks returns a chosen row's plane, the ink on it and a quiet ink for
+// its second line. Lithic's wash is the Hub's (Tone.select, Tone.selectInk):
+// faint on its own ladder, so the quiet ink stays fg3; an opaque container from
+// the desktop's palette takes a quiet ink of its own, as onSel2 is made for sel.
+func selectionInks(gtx layout.Context, th *theme.Theme) (wash, ink, quiet color.NRGBA) {
+	if th.Spec().Look.Layer {
+		ink = th.R.Paint(th.Spec().Paint.RowOnInk)
+		return shown(gtx, th, th.R.Paint(th.Spec().Paint.RowOn)), ink, ink
+	}
 	wash, ink = th.R.Select(), th.R.OnContainer
 	if ink.A == 0 {
 		ink = th.R.Fg
 	}
 	quiet = th.R.Fg3
 	if wash.A == 255 {
-		quiet = palette.Mix(ink, wash, tokens.AlphaOnSel2)
+		quiet = palette.Mix(ink, wash, th.Spec().Alpha.OnSel2)
 	}
 	return wash, ink, quiet
 }

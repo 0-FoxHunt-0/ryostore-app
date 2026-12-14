@@ -215,11 +215,11 @@ func (a *App) navGroupProgress(gtx layout.Context, id string, open bool) float32
 	tween := a.navGroupMotion[id]
 	if tween == nil {
 		tween = &anim.Tween{
-			Duration: 220 * time.Millisecond,
-			Ease:     anim.EaseChisel,
+			Ease: ease,
 		}
 		a.navGroupMotion[id] = tween
 	}
+	tween.Duration = took(220*time.Millisecond, sharedTheme.Motion.Unfold)
 	target := float32(0)
 	if open {
 		target = 1
@@ -289,6 +289,9 @@ func (a *App) marketNavRows(gtx layout.Context, compact bool) layout.Dimensions 
 	a.syncMotion()
 	rawRows := a.animatedMarketNavigation(gtx)
 	baseRowHeight := func(row marketNav) int {
+		if !engraved() {
+			return gtx.Dp(unit.Dp(sharedTheme.Spec().Size.NavHeight))
+		}
 		if compact {
 			return gtx.Dp(44)
 		}
@@ -343,11 +346,11 @@ func (a *App) marketNavRows(gtx layout.Context, compact bool) layout.Dimensions 
 		return a.scrollList(gtx, &a.navigationList, len(rows), func(gtx layout.Context, index int) layout.Dimensions {
 			entry := rows[index]
 			if a.navButtons == nil {
-				a.navButtons = map[string]*widget.Clickable{}
+				a.navButtons = map[string]*kit.Click{}
 			}
 			click := a.navButtons[entry.nav.id]
 			if click == nil {
-				click = new(widget.Clickable)
+				click = new(kit.Click)
 				a.navButtons[entry.nav.id] = click
 			}
 			if entry.scale >= 0.5 && click.Clicked(gtx) {
@@ -394,7 +397,7 @@ func (a *App) navRowHoverLean(gtx layout.Context, id string, lit bool) int {
 	}
 	tw := a.navHoverLean[id]
 	if tw == nil {
-		tw = &anim.Tween{Duration: 180 * time.Millisecond, Ease: anim.EaseChisel}
+		tw = &anim.Tween{Duration: 180 * time.Millisecond, Ease: ease}
 		a.navHoverLean[id] = tw
 	}
 	target := float32(0)
@@ -460,10 +463,20 @@ func (a *App) navRowDecoration(row marketNav) (numeral, gloss, trailing string, 
 	return numeral, gloss, trailing, trailingLit, holds
 }
 
-func (a *App) treeRow(gtx layout.Context, click *widget.Clickable, animRow animatedNavRow, compact, continues bool) layout.Dimensions {
+func (a *App) treeRow(gtx layout.Context, click *kit.Click, animRow animatedNavRow, compact, continues bool) layout.Dimensions {
 	row := animRow.nav
 	selected := a.navSelected(row)
-	hovered := click.Hovered() || gtx.Focused(click)
+	if !engraved() {
+		_, _, count, _, _ := a.navRowDecoration(row)
+		if row.heading {
+			count = ""
+		}
+		return a.navRow(gtx, click, navRowSpec{
+			id: row.id, title: row.title, count: count, compact: compact, selected: selected,
+			heading: row.heading && row.depth == 0, folds: row.heading, turn: animRow.expandProgress, marked: true,
+		})
+	}
+	hovered := lit(gtx, click)
 	numeral, gloss, trailing, trailingLit, holds := a.navRowDecoration(row)
 	fg := colors.subtle
 	if selected {
@@ -515,7 +528,7 @@ func (a *App) treeRow(gtx layout.Context, click *widget.Clickable, animRow anima
 		} else {
 			bg.A = 0
 		}
-		return roundedBackground(gtx, bg, 5, func(gtx layout.Context) layout.Dimensions {
+		return roundedBackground(gtx, bg, func(gtx layout.Context) layout.Dimensions {
 			size := gtx.Constraints.Min
 			glyph := row.id
 			if row.heading {
@@ -717,7 +730,7 @@ func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	border := mediaBorder()
-	if click.Hovered() || gtx.Focused(click) {
+	if lit(gtx, click) {
 		border = colors.accent
 	}
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -729,22 +742,33 @@ func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 				} else if e.Release.Metadata.ComponentsOnly {
 					info += " · Component collection"
 				}
+				held := ""
+				for _, r := range a.desktopReceipts {
+					if r.Holds(e) {
+						held = r.Label()
+						break
+					}
+				}
+				if held != "" && !engraved() {
+					// one line for all, so a row of cards keeps one height
+					info, held = info+" · "+held, ""
+				}
+				infoLabel := label(a.theme, 11, info, colors.subtle)
+				infoLabel.MaxLines = 1
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return a.desktopArtwork(gtx, e, unit.Dp(float32(gtx.Constraints.Max.X)/max(gtx.Metric.PxPerDp, 1)*0.5625), 0)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(heading(a.theme, 16, e.Name, colors.bright).Layout), layout.Rigid(layout.Spacer{Height: 4}.Layout), layout.Rigid(label(a.theme, 11, info, colors.subtle).Layout))
+							return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(heading(a.theme, 16, e.Name, colors.bright).Layout), layout.Rigid(layout.Spacer{Height: 4}.Layout), layout.Rigid(infoLabel.Layout))
 						})
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						for _, r := range a.desktopReceipts {
-							if r.Holds(e) {
-								return layout.Inset{Left: 12, Right: 12, Bottom: 12}.Layout(gtx, label(a.theme, 11, r.Label(), colors.subtle).Layout)
-							}
+						if held == "" {
+							return layout.Dimensions{}
 						}
-						return layout.Dimensions{}
+						return layout.Inset{Left: 12, Right: 12, Bottom: 12}.Layout(gtx, label(a.theme, 11, held, colors.subtle).Layout)
 					}),
 				)
 			})
@@ -752,26 +776,43 @@ func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 	})
 }
 
-func (a *App) desktopClickable(key string) *widget.Clickable {
+func (a *App) desktopClickable(key string) *kit.Click {
 	if a.desktopButtons == nil {
-		a.desktopButtons = map[string]*widget.Clickable{}
+		a.desktopButtons = map[string]*kit.Click{}
 	}
 	click := a.desktopButtons[key]
 	if click == nil {
-		click = new(widget.Clickable)
+		click = new(kit.Click)
 		a.desktopButtons[key] = click
 	}
 	return click
 }
 
 func statusBadge(gtx layout.Context, th *material.Theme, text string, fg, bg color.NRGBA) layout.Dimensions {
-	return cutPanel(gtx, bg, color.NRGBA{}, 6, func(gtx layout.Context) layout.Dimensions {
+	corner := float32(6)
+	if !engraved() {
+		corner = sharedTheme.Spec().Corner.Badge
+	}
+	return surface(gtx, bg, color.NRGBA{}, corner, func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Top: 3, Bottom: 3, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			l := monoMediumLabel(th, 10, text, fg)
 			l.MaxLines = 1
 			return l.Layout(gtx)
 		})
 	})
+}
+
+// desktopPlaque is desktopClickable for a button.
+func (a *App) desktopPlaque(key string) *kit.Plaque {
+	if a.desktopPlaques == nil {
+		a.desktopPlaques = map[string]*kit.Plaque{}
+	}
+	plaque := a.desktopPlaques[key]
+	if plaque == nil {
+		plaque = new(kit.Plaque)
+		a.desktopPlaques[key] = plaque
+	}
+	return plaque
 }
 
 func (a *App) desktopEntryInstalled(e desktopcatalog.Entry) bool {
@@ -882,7 +923,9 @@ func (a *App) desktopDetail(gtx layout.Context, e desktopcatalog.Entry) layout.D
 								if a.desktopJob != "" {
 									text, ink = a.desktopJobText(), colors.accent
 								}
-								return layout.Inset{Top: 6}.Layout(gtx, label(a.theme, 12, text, ink).Layout)
+								return layout.Inset{Top: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return a.progressNote(gtx, text, ink, a.desktopJob != "")
+								})
 							}),
 						)
 					}),
@@ -891,11 +934,11 @@ func (a *App) desktopDetail(gtx layout.Context, e desktopcatalog.Entry) layout.D
 							return layout.Dimensions{}
 						}
 						pc := *parentCollection
-						btn := a.desktopClickable("parent:" + pc.ID())
+						btn := a.desktopPlaque("parent:" + pc.ID())
 						if btn.Clicked(gtx) {
 							a.openDesktopEntry(pc, gtx.Now)
 						}
-						return marketButton{theme: a.theme, click: btn, text: "← " + pc.Name, Inset: layout.Inset{Top: 6, Bottom: 6, Left: 12, Right: 12}}.Layout(gtx)
+						return marketButton{theme: a.theme, plaque: btn, text: "← " + pc.Name, small: true, Inset: layout.Inset{Top: 6, Bottom: 6, Left: 12, Right: 12}}.Layout(gtx)
 					}),
 				)
 			},
@@ -986,7 +1029,7 @@ func (a *App) includedComponentCard(gtx layout.Context, part desktopcatalog.Entr
 		a.openDesktopEntry(part, gtx.Now)
 		gtx.Execute(op.InvalidateCmd{})
 	}
-	hovered := click.Hovered() || gtx.Focused(click)
+	hovered := lit(gtx, click)
 	installed := a.desktopEntryInstalled(part)
 	bg := withAlpha(colors.surface2, 85)
 	border := withAlpha(colors.line, 75)
@@ -1003,12 +1046,12 @@ func (a *App) includedComponentCard(gtx layout.Context, part desktopcatalog.Entr
 		iconFg = colors.accent
 	}
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return func(gtx layout.Context) layout.Dimensions {
+		row := func(gtx layout.Context) layout.Dimensions {
 			return mediaSurface(gtx, bg, border, func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Top: 8, Bottom: 8, Left: 10, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return cutPanel(gtx, iconBg, color.NRGBA{}, 8, func(gtx layout.Context) layout.Dimensions {
+							return surface(gtx, iconBg, color.NRGBA{}, 8, func(gtx layout.Context) layout.Dimensions {
 								side := gtx.Dp(26)
 								gtx.Constraints = layout.Exact(image.Pt(side, side))
 								return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -1051,7 +1094,11 @@ func (a *App) includedComponentCard(gtx layout.Context, part desktopcatalog.Entr
 					)
 				})
 			})
-		}(gtx)
+		}
+		if engraved() {
+			return row(gtx)
+		}
+		return a.hoverLift(gtx, "component:"+part.ID(), click, row)
 	})
 }
 
@@ -1079,10 +1126,6 @@ func (a *App) featuredDesktopEntries() []desktopcatalog.Entry {
 		}
 	}
 	return entries
-}
-
-func (a *App) desktopCollection(gtx layout.Context) layout.Dimensions {
-	return a.desktopCollectionWithMark(gtx, "")
 }
 
 func (a *App) desktopCollectionWithMark(gtx layout.Context, mark string) layout.Dimensions {
@@ -1233,7 +1276,53 @@ type installedFilterTab struct {
 	accent    bool
 }
 
+// chipRow is the style's own filter row; it scrolls sideways when it is wider
+// than its place.
+type chipRow struct {
+	kit.Filters
+	list layout.List
+}
+
+// choiceChips lays out labels as the style's filter chips and calls choose with
+// the one that was pressed.
+func (a *App) choiceChips(gtx layout.Context, id string, labels []string, counts []int, selected int, choose func(int)) layout.Dimensions {
+	if a.chipRows == nil {
+		a.chipRows = map[string]*chipRow{}
+	}
+	row := a.chipRows[id]
+	if row == nil {
+		row = new(chipRow)
+		a.chipRows[id] = row
+	}
+	row.Labels, row.Counts, row.Selected = labels, counts, selected
+	gtx.Constraints.Min = image.Point{}
+	dims := row.list.Layout(gtx, 1, func(gtx layout.Context, _ int) layout.Dimensions {
+		return row.Filters.Layout(gtx, sharedTheme)
+	})
+	if chosen, ok := row.Changed(); ok && chosen < len(labels) {
+		choose(chosen)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	return dims
+}
+
+func (a *App) chooseInstalledTab(id string, now time.Time) {
+	a.installedDesktopFilter = id
+	a.desktopList.Position = layout.Position{}
+	a.installedTabMotion = now
+}
+
 func (a *App) installedTabStrip(gtx layout.Context, tabs []installedFilterTab) layout.Dimensions {
+	if !engraved() {
+		labels, counts, selected := make([]string, len(tabs)), make([]int, len(tabs)), 0
+		for i, tab := range tabs {
+			labels[i], counts[i] = tab.label, tab.count
+			if tab.id == a.installedDesktopFilter {
+				selected = i
+			}
+		}
+		return a.choiceChips(gtx, "installed", labels, counts, selected, func(i int) { a.chooseInstalledTab(tabs[i].id, gtx.Now) })
+	}
 	type measuredTab struct {
 		call        op.CallOp
 		left, width int
@@ -1252,14 +1341,12 @@ func (a *App) installedTabStrip(gtx layout.Context, tabs []installedFilterTab) l
 		click := a.desktopClickable("installed-filter:" + tab.id)
 		if click.Clicked(gtx) {
 			if a.installedDesktopFilter != tab.id {
-				a.installedDesktopFilter = tab.id
-				a.desktopList.Position = layout.Position{}
-				a.installedTabMotion = gtx.Now
+				a.chooseInstalledTab(tab.id, gtx.Now)
 			}
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		active := a.installedDesktopFilter == tab.id
-		hovered := click.Hovered() || gtx.Focused(click)
+		hovered := lit(gtx, click)
 		fg := colors.subtle
 		if active || tab.accent {
 			fg = colors.accent
@@ -1322,40 +1409,28 @@ func (a *App) installedTabStrip(gtx layout.Context, tabs []installedFilterTab) l
 	return layout.Dimensions{Size: image.Pt(x, maxH)}
 }
 
-func (a *App) filterChip(gtx layout.Context, key, title string, count int, active, accent bool) layout.Dimensions {
-	click := a.desktopClickable(key)
-	if click.Clicked(gtx) {
-		if strings.HasPrefix(key, "installed-filter:") {
-			a.installedDesktopFilter = strings.TrimPrefix(key, "installed-filter:")
-		} else if key == "installed-sort" {
-			a.installedDesktopReverse = !a.installedDesktopReverse
-			a.installedTabMotion = gtx.Now
-		}
+// sortChip turns the order of the installed list around.
+func (a *App) sortChip(gtx layout.Context, title string) layout.Dimensions {
+	plaque := a.desktopPlaque("installed-sort")
+	if plaque.Clicked(gtx) {
+		a.installedDesktopReverse = !a.installedDesktopReverse
+		a.installedTabMotion = gtx.Now
 		a.desktopList.Position = layout.Position{}
 		gtx.Execute(op.InvalidateCmd{})
 	}
-	hovered := click.Hovered() || gtx.Focused(click)
-	fg := colors.subtle
-	bg := colors.surface
-	border := colors.line
-	if active {
-		fg = colors.accent
-		bg = blendColor(colors.surface2, colors.accent, 0.18)
-		border = colors.accent
-	} else if hovered {
-		fg = colors.bright
-		bg = colors.surface2
-	} else if accent {
-		fg = colors.accent
+	if !engraved() {
+		plaque.Label, plaque.Kind, plaque.Small = title, kit.PlaqueQuiet, true
+		return plaque.Layout(gtx, sharedTheme)
 	}
-	labelText := title
-	if count >= 0 {
-		labelText = fmt.Sprintf("%s (%d)", title, count)
+	click := &plaque.Click
+	fg, bg := colors.subtle, colors.surface
+	if lit(gtx, click) {
+		fg, bg = colors.bright, colors.surface2
 	}
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return cutPanel(gtx, bg, border, 6, func(gtx layout.Context) layout.Dimensions {
+		return cutPanel(gtx, bg, colors.line, 6, func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 5, Bottom: 5, Left: 10, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				l := mediumLabel(a.theme, 12, labelText, fg)
+				l := mediumLabel(a.theme, 12, title, fg)
 				l.MaxLines = 1
 				return l.Layout(gtx)
 			})
@@ -1422,12 +1497,14 @@ func (a *App) desktopInstalled(gtx layout.Context) layout.Dimensions {
 			}
 			return layout.Inset{Bottom: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return a.installedTabStrip(gtx, tabs)
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						dims := a.installedTabStrip(gtx, tabs)
+						dims.Size.X = gtx.Constraints.Max.X
+						return dims
 					}),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{} }),
+					layout.Rigid(layout.Spacer{Width: 8}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return a.filterChip(gtx, "installed-sort", sortLabel, -1, false, false)
+						return a.sortChip(gtx, sortLabel)
 					}),
 				)
 			})
@@ -1513,7 +1590,7 @@ func (a *App) desktopInstalled(gtx layout.Context) layout.Dimensions {
 				}
 				for secIdx, sec := range visibleSections {
 					topPad := unit.Dp(12)
-					if secIdx == 0 {
+					if secIdx == 0 && engraved() {
 						topPad = 0
 					}
 					title := sec.title
@@ -1562,7 +1639,7 @@ func (a *App) installedReceiptTile(gtx layout.Context, item installedReceiptItem
 	}
 	meta := strings.Join(metaParts, " · ")
 
-	var click *widget.Clickable
+	var click *kit.Click
 	hovered := false
 	if hasEntry {
 		click = a.desktopClickable("receipt:" + r.Category + ":" + r.Source + ":" + r.ID)
@@ -1570,7 +1647,7 @@ func (a *App) installedReceiptTile(gtx layout.Context, item installedReceiptItem
 			a.openDesktopEntry(entry, gtx.Now)
 			gtx.Execute(op.InvalidateCmd{})
 		}
-		hovered = click.Hovered() || gtx.Focused(click)
+		hovered = lit(gtx, click)
 	}
 	bg := colors.surface
 	border := mediaBorder()
@@ -1665,10 +1742,6 @@ func (a *App) installedReceiptTile(gtx layout.Context, item installedReceiptItem
 	return card(gtx)
 }
 
-func (a *App) componentDiscovery(gtx layout.Context) layout.Dimensions {
-	return a.componentDiscoveryWithMark(gtx, "")
-}
-
 func (a *App) componentDiscoveryWithMark(gtx layout.Context, mark string) layout.Dimensions {
 	if !a.sourceChoices().Customisations {
 		return layout.Dimensions{}
@@ -1676,7 +1749,7 @@ func (a *App) componentDiscoveryWithMark(gtx layout.Context, mark string) layout
 	categories := desktopcatalog.Categories[1:6]
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return a.ruledSectionHead(gtx, "Popular Categories", mark)
+			return a.ruledSectionHead(gtx, "Popular categories", mark)
 		}),
 		layout.Rigid(layout.Spacer{Height: 14}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -1694,11 +1767,11 @@ func (a *App) componentDiscoveryWithMark(gtx layout.Context, mark string) layout
 							c := categories[i]
 							id := desktopPrefix + c.ID
 							if a.desktopButtons == nil {
-								a.desktopButtons = map[string]*widget.Clickable{}
+								a.desktopButtons = map[string]*kit.Click{}
 							}
 							click := a.desktopButtons["category:"+id]
 							if click == nil {
-								click = new(widget.Clickable)
+								click = new(kit.Click)
 								a.desktopButtons["category:"+id] = click
 							}
 							if click.Clicked(gtx) {
@@ -1711,7 +1784,7 @@ func (a *App) componentDiscoveryWithMark(gtx layout.Context, mark string) layout
 											return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 												layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 													gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(27), gtx.Dp(27)))
-													return navigationIcons[id].Layout(gtx, colors.accent)
+													return iconFor(id, false).Layout(gtx, colors.accent)
 												}),
 												layout.Rigid(layout.Spacer{Height: 10}.Layout),
 												layout.Rigid(label(a.theme, 13, c.Label, colors.bright).Layout))

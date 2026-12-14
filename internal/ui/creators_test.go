@@ -91,7 +91,7 @@ func TestCreatorLinkAndProfileNavigation(t *testing.T) {
 			if a.view != viewCreators || a.desktopSelected != e.ID() {
 				t.Fatal("opening submission lost creator context")
 			}
-			a.desktopBack.Click()
+			a.desktopBack.Clickable.Click()
 			a.desktopDetail(gtx, e)
 			if a.desktopSelected != "" || a.creatorSelected != "aethctl" {
 				t.Fatal("back did not preserve profile")

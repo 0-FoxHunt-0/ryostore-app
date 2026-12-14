@@ -1,1 +1,3 @@
-Unmodified Go library from Ryoku-dev/ryoku at 880bd22e3cdd8f58641346d6ff98c9d9d77ef682 (docs/lithic/library/go).
+Local, unpublished copy of the Go library from Ryoku-dev/ryoku (docs/lithic/library/go),
+taken unedited on 2026-12-13 from a working tree with uncommitted work on top of
+20e29dee1a95281b6db574b638227b7a5ff38a03. No published revision holds it yet.

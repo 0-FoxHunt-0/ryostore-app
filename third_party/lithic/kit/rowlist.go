@@ -175,9 +175,13 @@ func (list *lithicList) Layout(gtx layout.Context, th *theme.Theme, count int, e
 		list.clearPending()
 		list.fraction = 0
 	}
-	top, height, ok := rowListThumb(dimensions.Size.Y, list.Position.Length, list.Position.First, list.Position.Offset, count, gtx.Dp(tokens.SizeScrollThumbMin))
+	top, height, ok := rowListThumb(dimensions.Size.Y, list.Position.Length, list.Position.First, list.Position.Offset, count, dp(gtx, th.Spec().Size.ScrollThumbMin))
 	if ok {
-		drawScrollThumb(gtx, th, dimensions.Size.X, top, height, th.R.Vein)
+		ink := th.R.Vein
+		if th.Spec().Look.Layer {
+			ink = shown(gtx, th, th.R.Paint(th.Spec().Paint.Thumb))
+		}
+		drawScrollThumb(gtx, th, dimensions.Size.X, top, height, ink)
 	}
 	return dimensions
 }
@@ -190,11 +194,7 @@ type RowList struct {
 	heights       []int
 	offsets       []int
 	defaultHeight int
-	slabY         anim.Tween
-	slabTarget    int
-	selected      int
-	selectedReady bool
-	slabVisible   bool
+	slab          liquidMark
 	keyTag        uint8
 	changed       int
 	changedReady  bool
@@ -302,11 +302,10 @@ func (list *RowList) Layout(gtx layout.Context, th *theme.Theme, count, selected
 			position.First, position.Offset = max(0, selected-position.Count+1), 0
 		}
 	}
-	gap := gtx.Dp(tokens.SizeRowListGap)
+	gap := dp(gtx, th.Spec().Size.RowListGap)
 	fallback := gtx.Dp(th.RowHeight())
 	list.resize(count, fallback)
 	list.list.Gap = gap
-	list.slabY.Duration, list.slabY.Ease = th.Motion.Select, anim.EaseChisel
 	record := op.Record(gtx.Ops)
 	dimensions := list.list.Layout(gtx, th, count, func(gtx layout.Context, index int) layout.Dimensions {
 		dimensions := row(gtx, index)
@@ -327,39 +326,25 @@ func (list *RowList) Layout(gtx layout.Context, th *theme.Theme, count, selected
 		}
 		visible = targetY < dimensions.Size.Y && targetY+slabHeight > 0
 	}
-	changed := !list.selectedReady || list.selected != selected
 	if visible {
-		switch {
-		case !list.selectedReady || !list.slabVisible:
-			list.slabY = anim.Tween{Duration: th.Motion.Select, Ease: anim.EaseChisel}
-			list.slabY.Set(gtx, float32(targetY))
-		case changed:
-			list.slabY.Set(gtx, float32(targetY))
-		case list.slabTarget != targetY:
-			list.slabY = anim.Tween{Duration: th.Motion.Select, Ease: anim.EaseChisel}
-			list.slabY.Set(gtx, float32(targetY))
-		}
-		list.slabTarget = targetY
-		y := int(list.slabY.Value(gtx) + .5)
+		// a row scrolled into view takes its mark in place; a new choice glides to it
+		slab := image.Rect(0, targetY, dimensions.Size.X, targetY+slabHeight)
+		list.slab.step(gtx, th, selected, float64(slab.Min.Y), float64(slab.Max.Y), true)
 		stack := clip.Rect(image.Rectangle{Max: dimensions.Size}).Push(gtx.Ops)
-		slab := image.Rect(0, y, dimensions.Size.X, y+slabHeight)
-		// the Hub's selection wash in the design's row corner, never a sel
-		// fill; a row that paints its own planes over it says Tablet.Listed
-		wash, _, _ := selectionInks(th)
-		slabCut := 0
-		if th.Design.Profile().Round {
-			slabCut = gtx.Dp(th.Cut.Small)
-		}
-		Fill(gtx, th, slab, slabCut, wash)
+		// the Hub's selection wash, never a sel fill; a row that paints its
+		// own planes over it says Tablet.Listed
+		wash, _, _ := selectionInks(gtx, th)
+		list.slab.fill(gtx, th, slab, true, even(partCorner(gtx, th, th.Spec().Corner.Row, slab)), wash)
 		stack.Pop()
+	} else {
+		list.slab.reset()
 	}
-	list.selected, list.selectedReady, list.slabVisible = selected, true, visible
 	content.Add(gtx.Ops)
 	area := clip.Rect(image.Rectangle{Max: dimensions.Size}).Push(gtx.Ops)
 	event.Op(gtx.Ops, &list.keyTag)
 	area.Pop()
 	focused := gtx.Focused(&list.keyTag) || list.Preview == StateFocus
 	focus := focusValue(gtx, th, &list.focus, focused)
-	FocusRingAlpha(gtx, th, image.Rectangle{Max: dimensions.Size}, 0, focus)
+	FocusRingAlpha(gtx, th, image.Rectangle{Max: dimensions.Size}, gtx.Dp(th.Cut.Mid), focus)
 	return dimensions
 }

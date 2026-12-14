@@ -9,7 +9,7 @@ Working name: Ryostore. Branding and the destination repository remain open.
 ## Source baseline
 
 - Nixstore: aethctl/Nixstore at 588ca2c5a6d335fd3d65a109e181b1a8017e9b45. The original repository was renamed; Ryoku-dev/ryomarket is already a fork. Preserve the source history and existing independent app installation mechanisms.
-- Lithic interaction guidelines: Ryoku-dev/ryoku commit 880bd22e3, and docs/lithic on Hyperion. Use the shared Go library, not a visually approximate private copy.
+- Style guidelines: docs/lithic, docs/material, docs/adwaita and docs/fluent in Ryoku-dev/ryoku. Use the shared Go library, not a visually approximate private copy; third_party/lithic/UPSTREAM names the copy in use.
 - Previous first-launch setup and category work: Ryoku Hyperion local commit 4496d6e656640e8e7d14b8d22cf6cb9329627fa8 (NixOS PR 120). Port its intent and tested persistence, not its legacy store filtering assumptions.
 - The two supplied visual references establish editorial composition, not a replacement for Lithic geometry, palette or typography.
 
@@ -21,7 +21,7 @@ A cinematic, editorial storefront with large real artwork rather than a grid of 
 
 Home is a curated discovery surface: featured releases, desktop collections, official applications, recent additions and a useful Learn section. Use genuine runtime previews, meaningful labels and restrained metadata. Collections may mix card sizes for editorial emphasis, but alignment, spacing and aspect ratio must remain consistent. The artwork provides the visual richness; don't invent glow-heavy chrome, pills, random gradients or fake popularity metrics.
 
-Use Lithic's 8 px resting chamfer and 1 px hairlines, with inset cuts following the parent contour. Use shared semantic roles, Geologica and Martian Mono through the Go kit. Honour desktop colour source, design variant, contrast, tint and reduced motion; do not hard-code the orange or violet tones of the references. Keep text readable in dark and light, and over photographic art. No rounded rectangles in Lithic.
+In Lithic, use its 8 px resting chamfer and 1 px hairlines, with inset cuts following the parent contour. The other styles are described under Four styles. Use shared semantic roles, Geologica and Martian Mono through the Go kit. Honour desktop colour source, design variant, contrast, tint and reduced motion; do not hard-code the orange or violet tones of the references. Keep text readable in dark and light, and over photographic art. No rounded rectangles in Lithic.
 
 The navigation tree should be clear rather than exhaustively decorative:
 
@@ -185,3 +185,9 @@ can point at a desktop mirror or local checkout. A classic `RYOSTORE_BASE`
 override stays separate. Both official store IDs refer to the same installation
 root. Custom source receipts keep their existing namespace. Application
 updates still come from the separate `Ryoku-dev/ryostore-app` repository.
+
+## Four styles
+
+Ryostore wears the style chosen in Ryoku Settings. Lithic keeps its own drawing: the cut buttons, rulers, folio and liquid rail marker. In Material, Adwaita and Fluent every button, field, chip, menu, switch and settings row is the shared library's own part, and cards, pictures and panels take their corner, colour and edge from the style. Those styles show no rulers, section numbers, kanji, corner marks or spaced capitals. `TestPagesLayOutInEveryStyle` lays out each page in all four at a normal and a narrow width and fails when two buttons overlap.
+
+This supersedes the earlier notes on the pinned library revision and on application controls that still needed conversion. `internal/ui/assets/symbols` holds the rounded icons the library does not carry yet.

@@ -23,8 +23,8 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
-// settingsColumnMax is the widest the page's column grows: Lithic keeps a
-// settings page a readable column, centred, however wide the window is.
+// settingsColumnMax is the widest the page's column grows in Lithic, which keeps
+// a settings page a readable column, centred, however wide the window is.
 const settingsColumnMax = 960
 
 const (
@@ -163,6 +163,9 @@ func (a *App) methodChoices() []model.ProviderKind {
 func (a *App) settingsView(gtx layout.Context) layout.Dimensions {
 	th := sharedTheme
 	updatesAvailable := a.pollUpdates(gtx)
+	for _, row := range []int{rowMotion, rowSetup, rowMethod, rowCheck} {
+		a.settings.rows[row].Last = true
+	}
 	parts := []func(gtx layout.Context, index, total int) layout.Dimensions{
 		func(gtx layout.Context, index, total int) layout.Dimensions {
 			return a.settingsAppearance(gtx, th, index, total)
@@ -193,10 +196,14 @@ func (a *App) settingsView(gtx layout.Context) layout.Dimensions {
 // and reports the full width, so the list scrolls from anywhere in the window.
 func settingsColumn(gtx layout.Context, body layout.Widget) layout.Dimensions {
 	full := gtx.Constraints.Max.X
-	width := min(full, gtx.Dp(unit.Dp(settingsColumnMax)))
+	width := unit.Dp(settingsColumnMax)
+	if !engraved() {
+		width = unit.Dp(sharedTheme.Spec().Size.SettingsMediumMax)
+	}
+	column := min(full, gtx.Dp(width))
 	child := gtx
-	child.Constraints.Min.X, child.Constraints.Max.X = width, width
-	defer op.Offset(image.Pt((full-width)/2, 0)).Push(gtx.Ops).Pop()
+	child.Constraints.Min.X, child.Constraints.Max.X = column, column
+	defer op.Offset(image.Pt((full-column)/2, 0)).Push(gtx.Ops).Pop()
 	dims := body(child)
 	return layout.Dimensions{Size: image.Pt(full, dims.Size.Y)}
 }
@@ -448,8 +455,8 @@ func (a *App) settingsInstalling(gtx layout.Context, th *theme.Theme, index, tot
 		if len(kinds) == 1 {
 			row.Unavailable = "No other installation method is available on this system"
 		}
-		// five long names do not fit beside the text: they take the row's width
-		row.Stacked = len(kinds) > 3
+		// three long names do not fit beside the text: they take the row's width
+		row.Stacked = len(kinds) > 2
 		s.method.Labels, s.method.Selected = labels, selected
 		for row.Reset.Clicked(gtx) {
 			previous := saved

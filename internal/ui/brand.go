@@ -2,13 +2,14 @@ package ui
 
 import (
 	"bytes"
+	"image"
+	"image/color"
+
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"image"
-	"image/color"
 )
 
 var ryokuMark = func() paint.ImageOp {
@@ -47,7 +48,7 @@ func (a *App) brand(gtx layout.Context, compact bool) layout.Dimensions {
 		semantic.LabelOp("Ryoku").Add(gtx.Ops)
 		gtx.Constraints.Min = image.Pt(gtx.Dp(unit.Dp(26)), gtx.Dp(unit.Dp(26)))
 		gtx.Constraints.Max = gtx.Constraints.Min
-		return roundedBackground(gtx, color.NRGBA{R: 12, G: 13, B: 16, A: 255}, unit.Dp(4), func(gtx layout.Context) layout.Dimensions {
+		return surface(gtx, color.NRGBA{R: 12, G: 13, B: 16, A: 255}, color.NRGBA{}, 8, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(unit.Dp(2)).Layout(gtx, widget.Image{Src: ryokuMark, Fit: widget.Contain, Position: layout.Center}.Layout)
 		})
 	}
@@ -71,9 +72,9 @@ func (a *App) brand(gtx layout.Context, compact bool) layout.Dimensions {
 			layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(heading(a.theme, unit.Sp(14), "RYOSTORE", colors.bright).Layout),
+					layout.Rigid(heading(a.theme, unit.Sp(14), choose(engraved(), "RYOSTORE", "Ryostore"), colors.bright).Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if !desktopLook.Gloss {
+						if !desktopLook.Gloss || !engraved() {
 							return layout.Dimensions{}
 						}
 						return layout.Inset{Left: unit.Dp(7)}.Layout(gtx, jpLabel(a.theme, unit.Sp(11), "商店", colors.dim).Layout)

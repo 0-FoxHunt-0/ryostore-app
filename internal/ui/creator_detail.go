@@ -53,7 +53,7 @@ func (a *App) creatorTile(gtx layout.Context, it creatorItem) layout.Dimensions 
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	border := withAlpha(colors.line, 160)
-	if click.Hovered() || gtx.Focused(click) {
+	if lit(gtx, click) {
 		border = colors.accent
 	}
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -103,7 +103,7 @@ func (a *App) creatorChip(gtx layout.Context, id, text string, count int, on boo
 	switch {
 	case on:
 		bg, edge, ink = colors.accent, colors.accent, colors.accentInk
-	case click.Hovered() || gtx.Focused(click):
+	case lit(gtx, click):
 		edge, ink = colors.accent, colors.bright
 	}
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -151,8 +151,8 @@ func (a *App) creatorDetail(gtx layout.Context, profiles []creatorProfile, query
 
 	var rows []layout.Widget
 	rows = append(rows, func(gtx layout.Context) layout.Dimensions {
-		back := a.desktopClickable("creators:back")
-		gh := a.desktopClickable("creator-github-head:" + creatorKey(p.name))
+		back := a.desktopPlaque("creators:back")
+		gh := a.desktopPlaque("creator-github-head:" + creatorKey(p.name))
 		if back.Clicked(gtx) {
 			a.navigate(viewCreators)
 			gtx.Execute(op.InvalidateCmd{})
@@ -177,7 +177,7 @@ func (a *App) creatorDetail(gtx layout.Context, profiles []creatorProfile, query
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 							layout.Rigid(heading(a.theme, 28, p.name, colors.bright).Layout),
 							layout.Rigid(layout.Spacer{Height: 6}.Layout),
-							layout.Rigid(monoLabel(a.theme, 12, fmt.Sprintf("%02d submissions  ·  %s  ·  %d add-ons", p.total(), plural(len(p.apps), "app"), p.addons()), colors.subtle).Layout),
+							layout.Rigid(monoLabel(a.theme, 12, fmt.Sprintf("%s  ·  %s  ·  %d add-ons", submissions(p.total()), plural(len(p.apps), "app"), p.addons()), colors.subtle).Layout),
 						)
 					}),
 				)
@@ -202,6 +202,21 @@ func (a *App) creatorDetail(gtx layout.Context, profiles []creatorProfile, query
 		}
 	}
 	rows = append(rows, func(gtx layout.Context) layout.Dimensions {
+		if !engraved() {
+			labels, tally, selected := make([]string, len(chips)), make([]int, len(chips)), 0
+			for i, c := range chips {
+				labels[i], tally[i] = c.text, counts[c.id]
+				if c.id == a.creatorFilter {
+					selected = i
+				}
+			}
+			tally[0] = len(items)
+			return layout.Inset{Top: 4, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return a.choiceChips(gtx, "creator", labels, tally, selected, func(i int) {
+					a.creatorFilter, a.creatorShown = chips[i].id, creatorPageSize
+				})
+			})
+		}
 		var children []layout.Widget
 		for _, c := range chips {
 			c := c
@@ -250,7 +265,7 @@ func (a *App) creatorDetail(gtx layout.Context, profiles []creatorProfile, query
 	}
 	if more > 0 {
 		rows = append(rows, func(gtx layout.Context) layout.Dimensions {
-			click := a.desktopClickable("creator-more")
+			click := a.desktopPlaque("creator-more")
 			if click.Clicked(gtx) {
 				a.creatorShown += creatorPageSize
 				gtx.Execute(op.InvalidateCmd{})

@@ -37,7 +37,7 @@ func (a *App) listingHero(gtx layout.Context, id, name, creator, version string,
 	}
 	fit := widget.Fill
 	gtx.Constraints = layout.Exact(size)
-	return outlinedSurface(gtx, colors.surface2, color.NRGBA{}, 0, func(gtx layout.Context) layout.Dimensions {
+	return surface(gtx, colors.surface2, color.NRGBA{}, 0, func(gtx layout.Context) layout.Dimensions {
 		draw := func(index int) layout.Widget {
 			return func(gtx layout.Context) layout.Dimensions {
 				defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
@@ -104,19 +104,19 @@ func heroCarouselWidth(gtx layout.Context, width, count int) int {
 func (a *App) heroCarousel(gtx layout.Context, id string, width, count int, ink color.NRGBA) layout.Dimensions {
 	size := image.Pt(heroCarouselWidth(gtx, width, count), gtx.Dp(48))
 	gtx.Constraints = layout.Exact(size)
-	arrow := func(click *widget.Clickable, icon, name string) layout.Widget {
+	arrow := func(click *kit.Click, icon, name string) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(40), gtx.Dp(40)))
 			return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				semantic.LabelOp(name).Add(gtx.Ops)
 				fg := ink
-				if click.Hovered() || gtx.Focused(click) {
+				if lit(gtx, click) {
 					fg = colors.accent
-					kit.FillCut(gtx.Ops, image.Rectangle{Max: gtx.Constraints.Min}, gtx.Dp(5), color.NRGBA{R: 255, G: 255, B: 255, A: 28})
+					kit.FillPart(gtx, sharedTheme, image.Rectangle{Max: gtx.Constraints.Min}, choose(engraved(), 5, sharedTheme.Spec().Corner.IconButton), color.NRGBA{R: 255, G: 255, B: 255, A: 28})
 				}
 				return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(20), gtx.Dp(20)))
-					return navigationIcons[icon].Layout(gtx, fg)
+					return iconFor(icon, false).Layout(gtx, fg)
 				})
 			})
 		}
@@ -126,7 +126,7 @@ func (a *App) heroCarousel(gtx layout.Context, id string, width, count int, ink 
 			layout.Rigid(arrow(&a.galleryPrevious, "collapse", "Previous screenshot")),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				if width < gtx.Dp(520) || count > 8 {
-					return layout.Center.Layout(gtx, monoLabel(a.theme, 11, fmt.Sprintf("%02d / %02d", a.galleryIndex+1, count), ink).Layout)
+					return layout.Center.Layout(gtx, monoLabel(a.theme, 11, fmt.Sprintf(choose(engraved(), "%02d / %02d", "%d of %d"), a.galleryIndex+1, count), ink).Layout)
 				}
 				children := make([]layout.FlexChild, 0, count)
 				for i := 0; i < count; i++ {
@@ -146,7 +146,7 @@ func (a *App) heroCarousel(gtx layout.Context, id string, width, count int, ink 
 							if i == a.galleryIndex {
 								w, fg = gtx.Dp(16), ink
 							}
-							if click.Hovered() || gtx.Focused(click) {
+							if lit(gtx, click) {
 								fg = colors.accent
 							}
 							x, y := (slot.X-w)/2, (slot.Y-h)/2
@@ -162,11 +162,16 @@ func (a *App) heroCarousel(gtx layout.Context, id string, width, count int, ink 
 	})
 }
 
-func (a *App) heroControl(gtx layout.Context, click *widget.Clickable, text string) layout.Dimensions {
+func (a *App) heroControl(gtx layout.Context, plaque *kit.Plaque, text string) layout.Dimensions {
+	if !engraved() {
+		// a see-through button needs a plane of its own over a picture
+		return surface(gtx, colors.bg, color.NRGBA{}, sharedTheme.Spec().Corner.Button, button(a.theme, plaque, text, false).Layout)
+	}
+	click := &plaque.Click
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.LabelOp(text).Add(gtx.Ops)
 		bg := color.NRGBA{A: 140}
-		if click.Hovered() || gtx.Focused(click) {
+		if lit(gtx, click) {
 			bg.A = 220
 		}
 		return cutPanel(gtx, bg, color.NRGBA{R: 255, G: 255, B: 255, A: 35}, 5, func(gtx layout.Context) layout.Dimensions {
@@ -185,7 +190,7 @@ func (a *App) officialShowcase(gtx layout.Context, mark string) layout.Dimension
 		return layout.Dimensions{}
 	}
 	feature := apps[0]
-	click := a.desktopClickable("showcase:official")
+	click := a.desktopPlaque("showcase:official")
 	if click.Clicked(gtx) {
 		a.openDetail(feature)
 	}
@@ -212,13 +217,17 @@ func (a *App) officialShowcase(gtx layout.Context, mark string) layout.Dimension
 					gtx.Constraints = layout.Constraints{Max: image.Pt(min(size.X, gtx.Dp(430)), size.Y)}
 					return layout.Inset{Left: 22, Right: 20, Top: 12, Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(monoMediumLabel(a.theme, 11, "HYPERION  ·  "+mark, colors.accent).Layout),
-							layout.Rigid(layout.Spacer{Height: 10}.Layout),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								if !engraved() {
+									return layout.Dimensions{}
+								}
+								return layout.Inset{Bottom: 10}.Layout(gtx, monoMediumLabel(a.theme, 11, "HYPERION  ·  "+mark, colors.accent).Layout)
+							}),
 							layout.Rigid(heading(a.theme, 30, "Built for Ryoku", colors.bright).Layout),
 							layout.Rigid(layout.Spacer{Height: 8}.Layout),
 							layout.Rigid(label(a.theme, 13, "Official applications, built for the desktop.", colors.bright).Layout),
 							layout.Rigid(layout.Spacer{Height: 14}.Layout),
-							layout.Rigid(button(a.theme, click, "Explore "+feature.Name, true).Layout),
+							layout.Rigid(button(a.theme, click, "Explore "+feature.Name, engraved()).Layout),
 						)
 					})
 				})
@@ -226,7 +235,7 @@ func (a *App) officialShowcase(gtx layout.Context, mark string) layout.Dimension
 				return layout.Dimensions{Size: size}
 			})
 		}),
-		layout.Rigid(layout.Spacer{Height: 8}.Layout),
+		layout.Rigid(layout.Spacer{Height: choose(engraved(), unit.Dp(8), 20)}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			ids := make([]string, 0, len(apps))
 			for _, item := range apps {

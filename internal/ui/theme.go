@@ -3,14 +3,16 @@ package ui
 import (
 	"image/color"
 	"math"
+	"strings"
 
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
-	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	lithictheme "github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
 type palette struct {
@@ -93,12 +95,8 @@ func fill(gtx layout.Context, c color.NRGBA) {
 	paint.FillShape(gtx.Ops, c, clip.Rect{Max: gtx.Constraints.Max}.Op())
 }
 
-func roundedBackground(gtx layout.Context, bg color.NRGBA, radius unit.Dp, content layout.Widget) layout.Dimensions {
-	cut := unit.Dp(8)
-	if radius == 0 {
-		cut = 0
-	}
-	return cutPanel(gtx, bg, color.NRGBA{}, cut, content)
+func roundedBackground(gtx layout.Context, bg color.NRGBA, content layout.Widget) layout.Dimensions {
+	return cutPanel(gtx, bg, color.NRGBA{}, 8, content)
 }
 
 func boxed(gtx layout.Context, bg, border color.NRGBA, inset unit.Dp, content layout.Widget) layout.Dimensions {
@@ -107,21 +105,69 @@ func boxed(gtx layout.Context, bg, border color.NRGBA, inset unit.Dp, content la
 	})
 }
 
+// engraved reports whether the look in use wears Lithic's ornaments and its own
+// sizes. The other styles take every size, corner and paint from their files.
+func engraved() bool { return sharedTheme.Spec().Look.Engraved }
+
+// caps writes Lithic's capitals; the other styles read as plain sentences.
+func caps(text string) string {
+	if engraved() {
+		return strings.ToUpper(text)
+	}
+	return text
+}
+
+// typeAs sets a label in one of the style's type roles.
+func typeAs(l material.LabelStyle, role lithictheme.TextStyle) material.LabelStyle {
+	l.Font, l.TextSize, l.LineHeight = role.Face, role.Size, role.Line
+	return l
+}
+
 func label(th *material.Theme, size unit.Sp, text string, c color.NRGBA) material.LabelStyle {
 	style := material.Label(th, size, text)
 	style.Color = c
-	return style
+	if engraved() {
+		return style
+	}
+	t := sharedTheme.T
+	switch {
+	case size >= 17:
+		return typeAs(style, t.Title)
+	case size >= 16:
+		return typeAs(style, t.Proof)
+	case size >= 13:
+		return typeAs(style, t.Body)
+	default:
+		return typeAs(style, t.Caption)
+	}
+}
+
+// heading is the display face of a title: the page's, a section's or a card's.
+func heading(th *material.Theme, size unit.Sp, text string, c color.NRGBA) material.LabelStyle {
+	l := label(th, size, text, c)
+	if engraved() {
+		l.Font.Typeface = "Geologica"
+		l.Font.Weight = font.SemiBold
+		return l
+	}
+	t := sharedTheme.T
+	switch {
+	case size >= 34:
+		return typeAs(l, t.Name)
+	case size >= 28:
+		return typeAs(l, t.Sentence)
+	case size >= 18:
+		return typeAs(l, t.Section)
+	default:
+		return typeAs(l, t.Title)
+	}
 }
 
 func mediumLabel(th *material.Theme, size unit.Sp, text string, c color.NRGBA) material.LabelStyle {
 	style := label(th, size, text, c)
-	style.Font.Weight = font.Medium
-	return style
-}
-
-func displayLabel(th *material.Theme, size unit.Sp, text string, c color.NRGBA) material.LabelStyle {
-	style := label(th, size, text, c)
-	style.Font.Typeface = font.Typeface("Geologica")
+	if !engraved() {
+		return typeAs(style, sharedTheme.T.Label)
+	}
 	style.Font.Weight = font.Medium
 	return style
 }
@@ -132,8 +178,12 @@ func jpLabel(th *material.Theme, size unit.Sp, text string, c color.NRGBA) mater
 	return style
 }
 
+// monoLabel is Lithic's instrument lettering; only code is monospaced elsewhere.
 func monoLabel(th *material.Theme, size unit.Sp, text string, c color.NRGBA) material.LabelStyle {
 	style := label(th, size, text, c)
+	if !engraved() {
+		return style
+	}
 	style.Font = sharedTheme.T.Mono.Face
 	style.Font.Weight = font.Normal
 	return style
@@ -141,12 +191,21 @@ func monoLabel(th *material.Theme, size unit.Sp, text string, c color.NRGBA) mat
 
 func monoMediumLabel(th *material.Theme, size unit.Sp, text string, c color.NRGBA) material.LabelStyle {
 	style := monoLabel(th, size, text, c)
-	style.Font.Weight = font.SemiBold
+	if engraved() {
+		style.Font.Weight = font.SemiBold
+	}
 	return style
 }
 
-func button(th *material.Theme, click *widget.Clickable, text string, primary bool) marketButton {
-	return marketButton{theme: th, click: click, text: text, primary: primary, Inset: layout.Inset{Top: 10, Bottom: 10, Left: 18, Right: 18}}
+func button(th *material.Theme, plaque *kit.Plaque, text string, primary bool) marketButton {
+	return marketButton{theme: th, plaque: plaque, text: text, primary: primary, Inset: layout.Inset{Top: 10, Bottom: 10, Left: 18, Right: 18}}
+}
+
+// small is button at the height of a row or a card.
+func small(th *material.Theme, plaque *kit.Plaque, text string, primary bool) layout.Widget {
+	b := button(th, plaque, text, primary)
+	b.small = true
+	return b.Layout
 }
 
 func blendColor(a, b color.NRGBA, t float64) color.NRGBA {

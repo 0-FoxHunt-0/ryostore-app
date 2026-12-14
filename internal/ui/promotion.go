@@ -101,18 +101,18 @@ func (a *App) advancePromotion(now time.Time, n int, active bool) time.Time {
 	return a.promoDeadline
 }
 
-func (a *App) promoIcon(gtx layout.Context, click *widget.Clickable, id, name string) layout.Dimensions {
+func (a *App) promoIcon(gtx layout.Context, click *kit.Click, id, name string) layout.Dimensions {
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.LabelOp(name).Add(gtx.Ops)
 		size := gtx.Constraints.Min
 		fg := colors.bright
-		if click.Hovered() || gtx.Focused(click) {
-			kit.Fill(gtx, sharedTheme, image.Rectangle{Max: size}, gtx.Dp(5), withAlpha(colors.bg, 145))
+		if lit(gtx, click) {
+			kit.FillPart(gtx, sharedTheme, image.Rectangle{Max: size}, choose(engraved(), 5, sharedTheme.Spec().Corner.IconButton), withAlpha(colors.bg, 145))
 			fg = colors.accent
 		}
 		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(21), gtx.Dp(21)))
-			return navigationIcons[id].Layout(gtx, fg)
+			return iconFor(id, false).Layout(gtx, fg)
 		})
 	})
 }
@@ -122,7 +122,7 @@ func (a *App) promoControls(gtx layout.Context, size image.Point, count int) {
 		return
 	}
 	side := gtx.Dp(34)
-	for i, click := range []*widget.Clickable{&a.promoPrev, &a.promoNext} {
+	for i, click := range []*kit.Click{&a.promoPrev, &a.promoNext} {
 		x := gtx.Dp(8)
 		id, name := "collapse", "Previous promotion"
 		if i == 1 {
@@ -147,9 +147,10 @@ func (a *App) promoControls(gtx layout.Context, size image.Point, count int) {
 	for i := 0; i < count; i++ {
 		tw := a.promoDotMorph[i]
 		if tw == nil {
-			tw = &anim.Tween{Duration: 280 * time.Millisecond, Ease: anim.EaseChisel}
+			tw = &anim.Tween{Ease: ease}
 			a.promoDotMorph[i] = tw
 		}
+		tw.Duration = took(280*time.Millisecond, sharedTheme.Spec().Motion.Spatial)
 		target := float32(0)
 		if i == a.promoIndex {
 			target = 1
@@ -196,7 +197,8 @@ func (a *App) promoControls(gtx layout.Context, size image.Point, count int) {
 				if a.promoDots[i].Hovered() && i != a.promoIndex {
 					track = withAlpha(colors.bright, 200)
 				}
-				kit.FillCut(gtx.Ops, image.Rect(x0, y0, x0+pillW, y0+pillH), 2, track)
+				dotCorner := choose(engraved(), 2/max(gtx.Metric.PxPerDp, 1), sharedTheme.Spec().Corner.Progress)
+				kit.FillPart(gtx, sharedTheme, image.Rect(x0, y0, x0+pillW, y0+pillH), dotCorner, track)
 				if i == a.promoIndex {
 					fillW := pillW
 					if !a.promoDeadline.IsZero() && !a.motionReduced() {
@@ -205,7 +207,7 @@ func (a *App) promoControls(gtx layout.Context, size image.Point, count int) {
 						fillW = max(gtx.Dp(4), int(float32(pillW)*frac+0.5))
 						gtx.Execute(op.InvalidateCmd{})
 					}
-					kit.FillCut(gtx.Ops, image.Rect(x0, y0, x0+fillW, y0+pillH), 2, colors.accent)
+					kit.FillPart(gtx, sharedTheme, image.Rect(x0, y0, x0+fillW, y0+pillH), dotCorner, colors.accent)
 				}
 				return layout.Dimensions{Size: sz}
 			})
@@ -245,11 +247,11 @@ func (a *App) renderPromotionalBanner(gtx layout.Context, items []promotion, gro
 		a.promoDeadline = time.Time{}
 	}
 	if a.promoDots == nil {
-		a.promoDots = map[int]*widget.Clickable{}
+		a.promoDots = map[int]*kit.Click{}
 	}
 	for i := range items {
 		if a.promoDots[i] == nil {
-			a.promoDots[i] = new(widget.Clickable)
+			a.promoDots[i] = new(kit.Click)
 		}
 		if a.promoDots[i].Clicked(gtx) {
 			a.selectPromo(i, len(items), gtx.Now)
@@ -285,11 +287,11 @@ func (a *App) renderPromotionalBanner(gtx layout.Context, items []promotion, gro
 		paintArt := func(item promotion) { a.promotionArt(gtx, item) }
 		fade := float32(1)
 		if !a.promoStart.IsZero() && !a.motionReduced() {
-			t := float32(gtx.Now.Sub(a.promoStart)) / float32(320*time.Millisecond)
+			t := float32(gtx.Now.Sub(a.promoStart)) / float32(took(320*time.Millisecond, sharedTheme.Spec().Motion.Spatial))
 			if t >= 1 {
 				a.promoStart = time.Time{}
 			} else {
-				fade = anim.EaseChisel(max(0, t))
+				fade = ease(max(0, t))
 				paintArt(items[a.promoFrom%len(items)])
 				gtx.Execute(op.InvalidateCmd{})
 			}

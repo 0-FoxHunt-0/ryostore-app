@@ -2,17 +2,18 @@ package ui
 
 import (
 	"fmt"
-	"gioui.org/layout"
-	"gioui.org/unit"
-	"gioui.org/widget"
-	"github.com/Ryoku-dev/ryostore-app/internal/model"
-	"github.com/Ryoku-dev/ryostore-app/internal/provider"
-	"github.com/Ryoku-dev/ryostore-app/internal/service"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"gioui.org/layout"
+	"gioui.org/unit"
+	"github.com/Ryoku-dev/ryostore-app/internal/model"
+	"github.com/Ryoku-dev/ryostore-app/internal/provider"
+	"github.com/Ryoku-dev/ryostore-app/internal/service"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 func (a *App) management(gtx layout.Context, updatesOnly bool) layout.Dimensions {
@@ -57,14 +58,14 @@ func (a *App) management(gtx layout.Context, updatesOnly bool) layout.Dimensions
 	)
 }
 
-func (a *App) managementControl(id, action string) *widget.Clickable {
+func (a *App) managementControl(id, action string) *kit.Plaque {
 	if a.managementButtons == nil {
-		a.managementButtons = map[string]*widget.Clickable{}
+		a.managementButtons = map[string]*kit.Plaque{}
 	}
 	key := id + ":" + action
 	click := a.managementButtons[key]
 	if click == nil {
-		click = new(widget.Clickable)
+		click = new(kit.Plaque)
 		a.managementButtons[key] = click
 	}
 	return click
@@ -103,7 +104,7 @@ func (a *App) managementRow(gtx layout.Context, entry service.Installed) layout.
 		a.launchApplication(item.Name, command)
 	}
 	return layout.Inset{Bottom: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return roundedBackground(gtx, colors.surface2, unit.Dp(8), func(gtx layout.Context) layout.Dimensions {
+		return roundedBackground(gtx, colors.surface2, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(unit.Dp(16)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				identity := func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
@@ -119,14 +120,14 @@ func (a *App) managementRow(gtx layout.Context, entry service.Installed) layout.
 				controls := func(gtx layout.Context) layout.Dimensions {
 					children := []layout.FlexChild{}
 					if canOpen {
-						children = append(children, layout.Rigid(button(a.theme, open, "Open", false).Layout), layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout))
+						children = append(children, layout.Rigid(small(a.theme, open, "Open", false)), layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout))
 					}
 					if pendingUpdate != nil {
-						children = append(children, layout.Rigid(button(a.theme, update, "Update", true).Layout), layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout))
+						children = append(children, layout.Rigid(small(a.theme, update, "Update", engraved())), layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout))
 					}
-					children = append(children, layout.Rigid(button(a.theme, manage, "Manage", false).Layout))
+					children = append(children, layout.Rigid(small(a.theme, manage, "Manage", false)))
 					if variant.Kind != model.ProviderNixConfig {
-						children = append(children, layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout), layout.Rigid(button(a.theme, remove, "Remove", false).Layout))
+						children = append(children, layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout), layout.Rigid(small(a.theme, remove, "Remove", false)))
 					}
 					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children...)
 				}

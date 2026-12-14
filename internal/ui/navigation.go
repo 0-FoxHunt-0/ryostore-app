@@ -2,14 +2,19 @@ package ui
 
 import (
 	"bytes"
-	_ "embed"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
+	"embed"
 	"image"
 	"image/color"
 	"image/png"
+	"math"
+	"strings"
 	"time"
 
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+
+	"gioui.org/f32"
+	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
@@ -17,6 +22,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
@@ -55,6 +61,54 @@ var navigationIcons = func() map[string]*widget.Icon {
 	return out
 }()
 
+// The same icons as Material Symbols Rounded, for the styles that draw those;
+// a name_fill drawing is the one a chosen destination wears.
+//
+//go:embed assets/symbols/*.ivg
+var symbolFiles embed.FS
+
+var roundedIcons = func() map[string]*widget.Icon {
+	out := map[string]*widget.Icon{}
+	files, _ := symbolFiles.ReadDir("assets/symbols")
+	for _, file := range files {
+		data, _ := symbolFiles.ReadFile("assets/symbols/" + file.Name())
+		if icon, err := widget.NewIcon(data); err == nil {
+			out[strings.TrimSuffix(file.Name(), ".ivg")] = icon
+		}
+	}
+	return out
+}()
+
+var roundedNames = map[string]string{
+	viewDiscover: "explore", viewBrowse: "grid_view", viewCreators: "group",
+	"group:custom": "palette", "group:software": "apps", "group:library": "inventory_2",
+	"more-components": "extension", "software:apps": "rocket_launch",
+	desktopPrefix + "subshells": "desktop_windows", desktopPrefix + "bar": "toolbar", desktopPrefix + "colorscheme": "palette",
+	desktopPrefix + "launcher": "apps", desktopPrefix + "desktopWidgets": "widgets", desktopPrefix + "dock": "dock_to_bottom",
+	desktopPrefix + "fastfetch": "terminal", desktopPrefix + "all": "grid_view", desktopPrefix + "settings": "settings",
+	desktopPrefix + "notification": "notifications", desktopPrefix + "preset": "bookmark", desktopPrefix + "lockscreen": "lock",
+	desktopPrefix + "wallpaperPicker": "image", desktopPrefix + "sidebar": "dock_to_left", desktopPrefix + "osd": "volume_up",
+	desktopPrefix + "powerMenu": "power_settings_new", desktopPrefix + "clipboard": "content_paste", desktopPrefix + "recording": "videocam",
+	desktopPrefix + "overview": "select_window", desktopPrefix + "polkit": "verified_user", desktopPrefix + "cheatsheet": "keyboard",
+	desktopPrefix + "installed": "deployed_code",
+	viewInstalled:               "inventory_2", viewUpdates: "refresh", viewPreferences: "settings",
+	"search": "search", "collapse": "chevron_left", "expand": "chevron_right", "collapse-all": "unfold_less",
+}
+
+// iconFor is the style's drawing of one of the icons above.
+func iconFor(id string, chosen bool) *widget.Icon {
+	if sharedTheme.Spec().Look.Icons == "Material Symbols Rounded" {
+		name := roundedNames[id]
+		if icon := roundedIcons[name+"_fill"]; chosen && icon != nil {
+			return icon
+		}
+		if icon := roundedIcons[name]; icon != nil {
+			return icon
+		}
+	}
+	return navigationIcons[id]
+}
+
 //go:embed assets/nix-snowflake.png
 var nixSnowflakeData []byte
 
@@ -84,9 +138,9 @@ var markCache = map[markKey]paint.ImageOp{}
 func navIcon(gtx layout.Context, id string, ink color.NRGBA) layout.Dimensions {
 	mark, ok := brandedMarks[id]
 	if !ok {
-		glyph := navigationIcons[id]
+		glyph := iconFor(id, false)
 		if glyph == nil {
-			glyph = navigationIcons[viewBrowse]
+			glyph = iconFor(viewBrowse, false)
 		}
 		return glyph.Layout(gtx, ink)
 	}
@@ -127,7 +181,7 @@ func (a *App) navigation(gtx layout.Context, compact bool) layout.Dimensions {
 					if a.compactSearchBtn.Clicked(gtx) {
 						a.collapsed = false
 						a.navigationExpanded = true
-						gtx.Execute(key.FocusCmd{Tag: &a.query})
+						a.query.Focus(gtx)
 					}
 					return a.railAction(gtx, &a.compactSearchBtn, "search", "Search", true, false)
 				}
@@ -164,21 +218,25 @@ func (a *App) navigation(gtx layout.Context, compact bool) layout.Dimensions {
 	})
 }
 
-func (a *App) railAction(gtx layout.Context, click *widget.Clickable, id, name string, compact, selected bool) layout.Dimensions {
+func (a *App) railAction(gtx layout.Context, click *kit.Click, id, name string, compact, selected bool) layout.Dimensions {
+	if !engraved() {
+		gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(unit.Dp(sharedTheme.Spec().Size.NavHeight))))
+		return a.navRow(gtx, click, navRowSpec{id: id, title: name, compact: compact, selected: selected})
+	}
 	fg, bg := colors.subtle, color.NRGBA{}
 	if selected {
 		fg = colors.accent
 		if id == viewPreferences {
 			bg = blendColor(colors.rail, colors.accent, 0.12)
 		}
-	} else if click.Hovered() || gtx.Focused(click) {
+	} else if lit(gtx, click) {
 		fg = colors.bright
 		bg = colors.surface2
 	}
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.LabelOp(name).Add(gtx.Ops)
 		semantic.SelectedOp(selected).Add(gtx.Ops)
-		return roundedBackground(gtx, bg, unit.Dp(8), func(gtx layout.Context) layout.Dimensions {
+		return roundedBackground(gtx, bg, func(gtx layout.Context) layout.Dimensions {
 			in := layout.Inset{Top: unit.Dp(8), Bottom: unit.Dp(8), Left: unit.Dp(12), Right: unit.Dp(10)}
 			if compact {
 				in = layout.Inset{Top: unit.Dp(8), Bottom: unit.Dp(8)}
@@ -196,6 +254,127 @@ func (a *App) railAction(gtx layout.Context, click *widget.Clickable, id, name s
 			})
 		})
 	})
+}
+
+type navRowSpec struct {
+	id, title, count  string
+	compact, selected bool
+	// heading is a group's name; a row that folds carries a chevron, turned from
+	// 0 closed to 1 open
+	heading, folds bool
+	turn           float32
+	// marked is a selection the rail already draws, gliding between its rows
+	marked bool
+}
+
+// navRow is a row of the sidebar in the styles that are not engraved: icon and
+// name in the style's own destination, with no guides, numerals or glosses.
+func (a *App) navRow(gtx layout.Context, click *kit.Click, row navRowSpec) layout.Dimensions {
+	th := sharedTheme
+	spec := th.Spec()
+	size := gtx.Constraints.Max
+	bounds := image.Rectangle{Max: size}
+	ink := th.R.Paint(spec.Paint.NavInk)
+	if row.selected {
+		ink = th.R.Paint(spec.Paint.NavOnInk)
+	}
+	if a.cardPlanes == nil {
+		a.cardPlanes = map[string]*kit.PressPlane{}
+	}
+	plane := a.cardPlanes["nav:"+row.id]
+	if plane == nil {
+		plane = new(kit.PressPlane)
+		a.cardPlanes["nav:"+row.id] = plane
+	}
+	center := func(x int, w layout.Widget) int {
+		rec := op.Record(gtx.Ops)
+		d := w(gtx)
+		call := rec.Stop()
+		defer op.Offset(image.Pt(x, (size.Y-d.Size.Y)/2)).Push(gtx.Ops).Pop()
+		call.Add(gtx.Ops)
+		return d.Size.X
+	}
+	icon := func(id string, edge float32) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			side := gtx.Dp(unit.Dp(edge))
+			gtx.Constraints = layout.Exact(image.Pt(side, side))
+			if row.selected && brandedMarks[id] == nil {
+				return iconFor(id, true).Layout(gtx, ink)
+			}
+			return navIcon(gtx, id, ink)
+		}
+	}
+	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		semantic.Button.Add(gtx.Ops)
+		semantic.LabelOp(row.title).Add(gtx.Ops)
+		semantic.SelectedOp(row.selected).Add(gtx.Ops)
+		if row.selected && !row.marked {
+			drawNavMark(gtx, bounds)
+		}
+		plane.Wash(gtx, th, click, bounds, spec.Corner.Nav, false)
+		ring := gtx.Dp(unit.Dp(spec.Size.FocusRingGap + spec.Size.FocusRingWidth))
+		plane.Ring(gtx, th, click, bounds.Inset(ring), spec.Corner.Nav)
+
+		iconSize, inset := spec.Size.NavIcon, gtx.Dp(unit.Dp(spec.Size.NavInset))
+		if row.compact {
+			center((size.X-gtx.Dp(unit.Dp(iconSize)))/2, icon(row.id, iconSize))
+			return layout.Dimensions{Size: size}
+		}
+		x, end := inset, size.X-inset
+		role := th.T.Label
+		if row.heading {
+			role = th.T.Group
+		} else {
+			x += center(x, icon(row.id, iconSize)) + gtx.Dp(unit.Dp(spec.Size.NavGap))
+		}
+		if role.Face.Weight > font.Medium {
+			role = th.T.Row
+		}
+		if row.folds {
+			side := gtx.Dp(20)
+			end -= side
+			center(end, func(gtx layout.Context) layout.Dimensions {
+				middle := f32.Pt(float32(side)/2, float32(side)/2)
+				defer op.Affine(f32.Affine2D{}.Rotate(middle, row.turn*math.Pi/2)).Push(gtx.Ops).Pop()
+				gtx.Constraints = layout.Exact(image.Pt(side, side))
+				return navIcon(gtx, "expand", ink)
+			})
+			end -= gtx.Dp(8)
+		}
+		if row.count != "" {
+			rec := op.Record(gtx.Ops)
+			d := navCount(gtx, ink, row.count)
+			call := rec.Stop()
+			end -= d.Size.X
+			off := op.Offset(image.Pt(end, (size.Y-d.Size.Y)/2)).Push(gtx.Ops)
+			call.Add(gtx.Ops)
+			off.Pop()
+			end -= gtx.Dp(8)
+		}
+		center(x, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(max(0, end-x), size.Y)}
+			return kit.Label{Style: role, Color: ink, MaxLines: 1}.Layout(gtx, th, row.title)
+		})
+		return layout.Dimensions{Size: size}
+	})
+}
+
+// navCount takes only its own width: the row keeps the rest for the name.
+func navCount(gtx layout.Context, ink color.NRGBA, count string) layout.Dimensions {
+	gtx.Constraints.Min = image.Point{}
+	return kit.Text(sharedTheme, sharedTheme.T.Caption, ink, count)(gtx)
+}
+
+// drawNavMark is the plate of the chosen destination, with the bar Fluent puts
+// at its leading edge.
+func drawNavMark(gtx layout.Context, bounds image.Rectangle) {
+	th := sharedTheme
+	spec := th.Spec()
+	kit.FillPart(gtx, th, bounds, spec.Corner.Nav, th.Paint(spec.Paint.NavOn, colors.rail))
+	if width := gtx.Dp(unit.Dp(spec.Size.NavBar)); width > 0 {
+		middle, half := (bounds.Min.Y+bounds.Max.Y)/2, gtx.Dp(8)
+		kit.FillPart(gtx, th, image.Rect(bounds.Min.X, middle-half, bounds.Min.X+width, middle+half), spec.Size.NavBar, colors.accent)
+	}
 }
 
 func (a *App) shortcuts(gtx layout.Context) {
@@ -260,7 +439,7 @@ func (a *App) shortcuts(gtx layout.Context) {
 				a.navigate(desktopPrefix + "all")
 				a.collapsed = false
 				a.navigationExpanded = true
-				gtx.Execute(key.FocusCmd{Tag: &a.query})
+				a.query.Focus(gtx)
 				continue
 			}
 			if event.Modifiers.Contain(key.ModShift) {
@@ -272,7 +451,7 @@ func (a *App) shortcuts(gtx layout.Context) {
 				a.collapsed = false
 				a.navigationExpanded = true
 				a.navigate(viewBrowse)
-				gtx.Execute(key.FocusCmd{Tag: &a.query})
+				a.query.Focus(gtx)
 			}
 		case ",":
 			a.navigate(viewPreferences)
@@ -297,8 +476,6 @@ func (a *App) shortcuts(gtx layout.Context) {
 			}
 			if a.selectedID != "" {
 				a.galleryIndex = max(0, a.galleryIndex-1)
-			} else if a.view == viewDiscover {
-				a.changeFeature(-1)
 			}
 		case key.NameRightArrow:
 			if a.view == viewDiscover && a.selectedID == "" {
@@ -307,8 +484,6 @@ func (a *App) shortcuts(gtx layout.Context) {
 			}
 			if a.selectedID != "" {
 				a.galleryIndex++
-			} else if a.view == viewDiscover {
-				a.changeFeature(1)
 			}
 		}
 	}
@@ -319,8 +494,8 @@ func (a *App) navigationMotion(gtx layout.Context, content layout.Widget) layout
 		return content(gtx)
 	}
 	elapsed := gtx.Now.Sub(a.motionStart)
-	fade := float32(elapsed) / float32(240*time.Millisecond)
-	slide := float32(elapsed) / float32(300*time.Millisecond)
+	fade := float32(elapsed) / float32(took(240*time.Millisecond, sharedTheme.Spec().Motion.Effects))
+	slide := float32(elapsed) / float32(took(300*time.Millisecond, sharedTheme.Spec().Motion.Spatial))
 	if fade >= 1 && slide >= 1 {
 		a.motionStart = time.Time{}
 		return content(gtx)
