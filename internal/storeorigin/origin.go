@@ -13,7 +13,9 @@ const (
 	LegacyID   = "ryostore-revamped"
 	repository = "https://raw.githubusercontent.com/Ryoku-dev/ryostore"
 	Base       = repository + "/main"
-	OldBase    = repository + "/old"
+	// UnstableBase is where every addition is tried before it reaches Base.
+	UnstableBase = repository + "/unstable-dev"
+	OldBase      = repository + "/old"
 )
 
 // BaseURL redirects only the former official main branch. GitHub treats
@@ -30,6 +32,10 @@ func BaseURL(raw string) string {
 		if strings.EqualFold(repo, repository) || strings.EqualFold(repo, repository+"-revamped") {
 			return Base
 		}
+	case "unstable-dev":
+		if strings.EqualFold(repo, repository) {
+			return UnstableBase
+		}
 	case "old":
 		if strings.EqualFold(repo, repository) {
 			return OldBase
@@ -40,7 +46,7 @@ func BaseURL(raw string) string {
 
 func IsOfficialURL(raw string) bool {
 	base := BaseURL(raw)
-	return base == Base || base == OldBase
+	return base == Base || base == UnstableBase || base == OldBase
 }
 
 // ReceiptSource is empty for the canonical installation root. The two names

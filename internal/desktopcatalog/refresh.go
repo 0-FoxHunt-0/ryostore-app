@@ -13,7 +13,7 @@ import (
 )
 
 // Refresh leaves the packaged snapshot ready for offline browsing if the
-// helper cannot fetch and validate the official subshell registry.
+// helper cannot fetch and validate the official registries.
 func Refresh(ctx context.Context) ([]Entry, error) {
 	if os.Getenv("RYOSTORE_APP_PREVIEW") == "1" {
 		return nil, fmt.Errorf("store access disabled in preview")
@@ -29,6 +29,7 @@ func Refresh(ctx context.Context) ([]Entry, error) {
 	var result struct {
 		Base     string
 		Registry json.RawMessage
+		Rices    []Release
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
@@ -36,7 +37,19 @@ func Refresh(ctx context.Context) ([]Entry, error) {
 	if result.Base == "" {
 		return nil, fmt.Errorf("missing catalogue source")
 	}
-	return mergeRegistry(result.Registry, result.Base)
+	entries, err := mergeRegistry(result.Registry, result.Base)
+	if err != nil {
+		return nil, err
+	}
+	rices, err := ParseRices(result.Rices)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range rices {
+		e.Release.StoreBase = result.Base
+		entries = append(entries, e)
+	}
+	return entries, nil
 }
 
 func mergeRegistry(raw []byte, base string) ([]Entry, error) {
@@ -70,7 +83,7 @@ func mergeRegistry(raw []byte, base string) ([]Entry, error) {
 		// The app can ship a newer revision or curated fixes to the same
 		// version. Keep those local payloads unless a mirror was selected.
 		selected[r.ID] = !exists || (old.ManifestSHA != r.ManifestSHA &&
-			(base != storeorigin.Base || storeorigin.Newer(r.Version, old.Version)))
+			(!storeorigin.IsOfficialURL(base) || storeorigin.Newer(r.Version, old.Version)))
 	}
 	entries := make([]Entry, 0, len(bundled)+len(remote))
 	for _, e := range remote {

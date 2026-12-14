@@ -182,6 +182,14 @@ versions keep the packaged payload, and a published download pause still
 applies. Failed refreshes leave the bundled catalogue available. Fastfetch
 styles and standalone lockscreens remain bundled.
 
+Rices come from the same repository's `rices/registry.json`. None are bundled, so
+the page stays empty until that file has been read once.
+
+The address follows Ryoku's channel. A stable machine reads the repository's `main`
+branch and an unstable one reads `unstable-dev`, falling back to `main` for a file
+it cannot get. When `ryoku channel --json` is missing or fails, the machine counts
+as stable.
+
 The existing `RYOSTORE_REVAMPED_BASE` or `$XDG_CONFIG_HOME/ryoku/ryostore-revamped-base`
 can point at a desktop mirror or local checkout. A classic `RYOSTORE_BASE`
 override stays separate. Both official store IDs refer to the same installation

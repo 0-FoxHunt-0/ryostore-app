@@ -3,10 +3,12 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 )
@@ -17,6 +19,18 @@ const (
 	defaultCatalogBase = storeorigin.Base
 	defaultExtrasBase  = storeorigin.OldBase
 )
+
+// onUnstable reports whether this machine follows a Ryoku channel ahead of
+// stable. Such a machine reads the Store's unstable branch. A variable so tests
+// pick the channel.
+var onUnstable = sync.OnceValue(func() bool {
+	out, err := exec.Command("ryoku", "channel", "--json").Output()
+	var channel struct {
+		Channel string `json:"channel"`
+		Stable  bool   `json:"stable"`
+	}
+	return err == nil && json.Unmarshal(out, &channel) == nil && channel.Channel != "" && !channel.Stable
+})
 
 // extrasBaseOverride returns the environment source override, preferring the
 // current RYOSTORE_BASE and falling back to the legacy RYOKU_EXTRAS_BASE.
@@ -48,6 +62,9 @@ func catalogBase() string {
 	}
 	if b := configuredCatalogBase(); b != "" {
 		return storeorigin.BaseURL(b)
+	}
+	if onUnstable() {
+		return storeorigin.UnstableBase
 	}
 	return defaultCatalogBase
 }

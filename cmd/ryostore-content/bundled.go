@@ -17,7 +17,7 @@ func runBundledContent(args []string) error {
 	previous := standaloneContent
 	standaloneContent = true
 	defer func() { standaloneContent = previous }()
-	if len(args) > 0 && (args[0] == "store-registry" || args[0] == "install-store") {
+	if len(args) > 0 && (args[0] == "store-registry" || args[0] == "install-store" || args[0] == "install-rice") {
 		return runStoreContent(context.Background(), os.Stdout, args)
 	}
 	if len(args) < 2 {

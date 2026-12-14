@@ -41,6 +41,9 @@ func (a *App) desktopAction(e desktopcatalog.Entry) desktopActionState {
 	if e.Category == "fastfetch" {
 		state.message = "Install this Fastfetch style locally. Apply it here or in Ryoku Settings."
 	}
+	if e.Category == "rice" {
+		state.message = "Download this look. Your desktop stays as it is until you apply it."
+	}
 	if e.Part == "" && e.Release.Metadata.ComponentsOnly {
 		state.action = "Install collection"
 	}
@@ -85,6 +88,8 @@ func (a *App) desktopAction(e desktopcatalog.Entry) desktopActionState {
 			switch {
 			case e.Category == "subshells" && e.Part == "":
 				state.message = "Installed. Click Apply to switch your desktop to " + e.Name + "."
+			case e.Category == "rice":
+				state.message = "Installed. Click Apply to wear " + e.Name + ". Ryogami can put your own look back."
 			case e.Category == "fastfetch":
 				state.message = "Installed. Click Apply to use this Fastfetch style."
 			default:

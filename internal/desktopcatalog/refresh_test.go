@@ -45,6 +45,8 @@ func TestStoreRefreshReplacesCompleteReleases(t *testing.T) {
 		{storeorigin.Base, "1.2.0", false},
 		{storeorigin.Base, current.Version, false},
 		{storeorigin.Base, "12.0.0", true},
+		{storeorigin.UnstableBase, current.Version, false},
+		{storeorigin.UnstableBase, "12.0.0", true},
 		{"https://mirror.example", current.Version, true},
 	} {
 		entries, err := mergeRegistry(makeRegistry(tc.version), tc.base)
@@ -117,5 +119,39 @@ func TestLocalStoreArtwork(t *testing.T) {
 	}
 	if _, err := e.ArtworkPath("subshells/example/../../secret"); err == nil {
 		t.Fatal("accepted preview outside the selected release")
+	}
+}
+
+func TestRicesFromTheStore(t *testing.T) {
+	registry, err := os.ReadFile("registry.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rice := Release{ID: "moe", Name: "Moe", Version: "1.0.0", Path: "rices/moe", Manifest: "manifest.json", ManifestSHA: strings.Repeat("a", 64), Preview: "preview.webp"}
+	answer, err := json.Marshal(map[string]any{"Base": storeorigin.Base, "Registry": json.RawMessage(registry), "Rices": []Release{rice}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "answer.json"), answer, 0600); err != nil {
+		t.Fatal(err)
+	}
+	helper := filepath.Join(dir, "helper")
+	if err := os.WriteFile(helper, []byte("#!/bin/sh\ncat "+filepath.Join(dir, "answer.json")+"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RYOSTORE_APP_PREVIEW", "")
+	t.Setenv("RYOSTORE_CONTENT_HELPER", helper)
+	entries, err := Refresh(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rices := Filter(entries, "rice", "")
+	if len(rices) != 1 || rices[0].ID() != "rices:moe" || rices[0].ProductCategory() != "rices" || !CanApply(rices[0]) ||
+		rices[0].ArtworkURL(rices[0].Artwork()[0]) != storeorigin.Base+"/rices/moe/preview.webp" {
+		t.Fatalf("%+v", rices)
+	}
+	if !(Receipt{Category: "rices", ID: "moe", Version: "1.0.0"}).Holds(rices[0]) {
+		t.Fatal("its receipt is not recognised")
 	}
 }

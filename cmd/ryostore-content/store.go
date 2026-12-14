@@ -8,14 +8,14 @@ import (
 	"os"
 )
 
-// Only the subshell registry is published on main. Fastfetch and standalone
+// Subshells and rices come from the Store. Fastfetch and standalone
 // lockscreens are installed exclusively from the version-matched local bundle.
 func runStoreContent(ctx context.Context, out io.Writer, args []string) error {
 	if os.Getenv("RYOSTORE_APP_PREVIEW") == "1" {
 		return fmt.Errorf("store access disabled in preview")
 	}
-	if (args[0] == "store-registry" && len(args) != 1) || (args[0] == "install-store" && len(args) < 4) {
-		return fmt.Errorf("expected store-registry or install-store <id> <version> <manifest hash> [part ...]")
+	if (args[0] == "store-registry" && len(args) != 1) || (args[0] == "install-store" && len(args) < 4) || (args[0] == "install-rice" && len(args) != 4) {
+		return fmt.Errorf("expected store-registry, install-store <id> <version> <manifest hash> [part ...] or install-rice <id> <version> <manifest hash>")
 	}
 	cache := newCatalogCache()
 	fallback := cache.fallback
@@ -33,6 +33,16 @@ func runStoreContent(ctx context.Context, out io.Writer, args []string) error {
 	if args[0] == "install-store" {
 		return installRequestedProduct(ctx, cache, "subshells", entries, args[1:])
 	}
+	rices, _, err := loadProductRegistry(ctx, cache, "rices", true)
+	if err != nil && !productRegistryAbsent(err) {
+		return err
+	}
+	if args[0] == "install-rice" {
+		if err := keepOwnRice(args[1]); err != nil {
+			return err
+		}
+		return installRequestedProduct(ctx, cache, "rices", rices, args[1:])
+	}
 	data, _, err := cache.Fetch(ctx, "subshells/registry.json", false)
 	if err != nil {
 		return err
@@ -40,5 +50,6 @@ func runStoreContent(ctx context.Context, out io.Writer, args []string) error {
 	return json.NewEncoder(out).Encode(struct {
 		Base     string
 		Registry json.RawMessage
-	}{cache.base, data})
+		Rices    []ProductEntry
+	}{cache.base, data, rices})
 }

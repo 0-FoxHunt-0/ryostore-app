@@ -63,7 +63,7 @@ type Entry struct {
 type Category struct{ ID, Label string }
 
 var Categories = []Category{
-	{"subshells", "Subshells"}, {"bar", "Bars"}, {"colorscheme", "Colour themes"},
+	{"subshells", "Subshells"}, {"rice", "Rices"}, {"bar", "Bars"}, {"colorscheme", "Colour themes"},
 	{"launcher", "App launchers"}, {"desktopWidgets", "Widgets"}, {"dock", "Docks"},
 	{"fastfetch", "Fastfetch"}, {"lockscreen", "Lock screens"}, {"settings", "Settings panels"}, {"notification", "Notifications"},
 	{"preset", "Presets"}, {"wallpaperPicker", "Wallpaper pickers"},
@@ -159,6 +159,21 @@ func ParseLockscreens(data []byte) ([]Entry, error) {
 	return entries, nil
 }
 
+// ParseRices reads the looks people sent in. None ship with the app, so an
+// empty list is fine.
+func ParseRices(releases []Release) ([]Entry, error) {
+	seen := map[string]bool{}
+	var entries []Entry
+	for _, r := range releases {
+		if !validPath(r.ID) || strings.Contains(r.ID, "/") || r.Name == "" || r.Version == "" || r.Path != "rices/"+r.ID || !validPath(r.Manifest) || !digest(r.ManifestSHA) || seen[r.ID] || len(r.Parts) > 0 {
+			return nil, fmt.Errorf("invalid rice %q", r.ID)
+		}
+		seen[r.ID] = true
+		entries = append(entries, Entry{Release: r, Category: "rice", Name: r.Name})
+	}
+	return entries, nil
+}
+
 func ParseFastfetch(data []byte) ([]Entry, error) {
 	var doc struct{ Fastfetch []Release }
 	if err := json.Unmarshal(data, &doc); err != nil {
@@ -226,6 +241,9 @@ func (e Entry) ProductCategory() string {
 	if e.Category == "fastfetch" {
 		return "fastfetch"
 	}
+	if e.Category == "rice" {
+		return "rices"
+	}
 	return "subshells"
 }
 
@@ -236,6 +254,9 @@ func (e Entry) CreditID() string {
 	if e.Category == "fastfetch" {
 		return "fastfetch:" + e.Release.ID
 	}
+	if e.Category == "rice" {
+		return "rices:" + e.Release.ID
+	}
 	return "desktop:" + e.Release.ID
 }
 
@@ -245,6 +266,9 @@ func (e Entry) ID() string {
 	}
 	if e.Category == "fastfetch" {
 		return "fastfetch:" + e.Release.ID
+	}
+	if e.Category == "rice" {
+		return "rices:" + e.Release.ID
 	}
 	return e.Release.ID + ":" + e.Part
 }

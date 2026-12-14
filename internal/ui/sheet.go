@@ -32,6 +32,8 @@ func desktopCategoryGloss(id string) string {
 		return "殻"
 	case "bar":
 		return "帯"
+	case "rice":
+		return "装い"
 	case "colorscheme":
 		return "配色"
 	case "launcher":

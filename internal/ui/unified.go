@@ -129,7 +129,7 @@ type animatedNavRow struct {
 	expandProgress float32
 }
 
-const primaryDesktopCategoryCount = 8
+const primaryDesktopCategoryCount = 9
 
 func (a *App) marketNavGroups() []navGroupSpec {
 	choices := a.sourceChoices()
@@ -657,6 +657,9 @@ func (a *App) desktopPage(gtx layout.Context) layout.Dimensions {
 	}
 	entries := desktopcatalog.BrowseFilter(a.desktopEntries, category, a.query.Text())
 	if len(entries) == 0 {
+		if a.view == desktopPrefix+"rice" && strings.TrimSpace(a.query.Text()) == "" {
+			return a.empty(gtx, "No rices yet", "Share yours from Ryogami: open your rice and press Submit to the Store.")
+		}
 		return a.empty(gtx, "No matches", "Try another name.")
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

@@ -45,7 +45,7 @@ func ReadReceipts(root string) ([]Receipt, []string) {
 		}
 	}
 	for source, dir := range roots {
-		for _, category := range []string{"subshells", "barstyles", "fastfetch", "lockscreens"} {
+		for _, category := range []string{"subshells", "barstyles", "fastfetch", "lockscreens", "rices"} {
 			files, err := os.ReadDir(filepath.Join(dir, category))
 			if err != nil && !os.IsNotExist(err) {
 				problems = append(problems, err.Error())
