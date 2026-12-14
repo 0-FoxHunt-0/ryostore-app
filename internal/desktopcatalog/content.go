@@ -320,8 +320,12 @@ func runContentHelper(ctx context.Context, args ...string) error {
 func runCommand(ctx context.Context, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	var out limitedOutput
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Run(); err != nil {
+	tell, _ := ctx.Value(progressKey{}).(func(Progress))
+	lines := &progressWriter{out: &out, tell: tell}
+	cmd.Stdout, cmd.Stderr = lines, lines
+	err := cmd.Run()
+	lines.flush()
+	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

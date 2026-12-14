@@ -141,6 +141,7 @@ func runBundledContent(args []string) error {
 }
 
 func installRequestedProduct(ctx context.Context, cache *Cache, category string, entries []ProductEntry, request []string) error {
+	ctx = withProgress(ctx, newProgressReporter(os.Stderr))
 	id, version, hash := request[0], request[1], request[2]
 	entry, err := findProductEntry(entries, id)
 	if err != nil {
@@ -166,7 +167,6 @@ func installRequestedProduct(ctx context.Context, cache *Cache, category string,
 			return fmt.Errorf("unknown part %q", key)
 		}
 	}
-	ctx = withProgress(ctx, newProgressReporter(os.Stderr))
 	if err := newShellItemProvider("subshells", cache).InstallParts(ctx, id, request[3:]); err != nil {
 		return err
 	}
