@@ -155,3 +155,16 @@ func TestRicesFromTheStore(t *testing.T) {
 		t.Fatal("its receipt is not recognised")
 	}
 }
+
+func TestAnOlderStoreKeepsTheKnownLicence(t *testing.T) {
+	raw := []byte(`{"subshells":[{"id":"iris","name":"Shima","version":"99.0.0","path":"subshells/iris","manifest":"manifest.json","manifestSha256":"` + strings.Repeat("a", 64) + `"}]}`)
+	entries, err := mergeRegistry(raw, storeorigin.Base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.ID() == "iris:" && (e.Release.Version != "99.0.0" || e.Release.License != "GPL-3.0-only") {
+			t.Fatalf("version %q, licence %q", e.Release.Version, e.Release.License)
+		}
+	}
+}

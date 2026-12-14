@@ -92,6 +92,9 @@ func mergeRegistry(raw []byte, base string) ([]Entry, error) {
 		}
 		e.Release.StoreBase = base
 		e.Release.ArtworkByPart = local[e.Release.ID].ArtworkByPart
+		if e.Release.License == "" {
+			e.Release.License = local[e.Release.ID].License
+		}
 		entries = append(entries, e)
 	}
 	for _, e := range bundled {

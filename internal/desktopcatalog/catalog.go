@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"path"
 	"regexp"
 	"sort"
@@ -38,6 +39,9 @@ type Release struct {
 	Name          string              `json:"name"`
 	Version       string              `json:"version"`
 	Author        string              `json:"author"`
+	Upstream      string              `json:"upstream"`
+	Origin        string              `json:"origin"`
+	License       string              `json:"license"`
 	Summary       string              `json:"summary"`
 	Description   string              `json:"description"`
 	Path          string              `json:"path"`
@@ -88,13 +92,17 @@ func digest(value string) bool {
 
 var addressPattern = regexp.MustCompile(`\s*<[^>]*>`)
 
-// UnmarshalJSON leaves out the address some manifests carry after the author.
+// UnmarshalJSON leaves out the address some manifests carry after the author,
+// and an upstream a browser should not be handed.
 func (r *Release) UnmarshalJSON(data []byte) error {
 	type plain Release
 	if err := json.Unmarshal(data, (*plain)(r)); err != nil {
 		return err
 	}
 	r.Author = addressPattern.ReplaceAllString(r.Author, "")
+	if u, err := url.Parse(r.Upstream); err != nil || u.Scheme != "https" || u.Host == "" {
+		r.Upstream = ""
+	}
 	return nil
 }
 
@@ -245,6 +253,18 @@ func Parse(data []byte) ([]Entry, error) {
 		}
 	}
 	return entries, nil
+}
+
+// LicenseURL is the licence file of the copy this entry installs.
+func (e Entry) LicenseURL() string {
+	base := e.Release.StoreBase
+	if base == "" {
+		base = "https://github.com/Ryoku-dev/ryostore-app/blob/main/content"
+	}
+	if !strings.HasPrefix(base, "https://") {
+		return ""
+	}
+	return base + "/" + e.Release.Path + "/LICENSE"
 }
 
 func (e Entry) ProductCategory() string {

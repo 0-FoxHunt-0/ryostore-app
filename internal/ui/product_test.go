@@ -130,3 +130,51 @@ func TestTheSmallestSharpCopyIsFetched(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestAnItemsPageCreditsTheOriginal(t *testing.T) {
+	var opened []string
+	browser := openLink
+	openLink = func(url string) { opened = append(opened, url) }
+	defer func() { openLink = browser }()
+
+	a := treeFixture(t)
+	for id, want := range map[string]struct {
+		says []string
+		link string
+	}{
+		"iris":   {[]string{"Based on iNiR by snowarch", "snowarch and iNiR contributors", "GPL-3.0-only"}, "https://github.com/snowarch/iNiR"},
+		"python": {[]string{"Based on serpantinum by ilyamiro", "AGPL-3.0-or-later"}, "https://github.com/ilyamiro/serpantinum"},
+		"chroma": {[]string{"Made by aethctl", "MIT"}, "https://github.com/aethctl/chroma-shell"},
+		"arcane": {[]string{"Made for Ryoku by aethctl", "GPL-3.0-or-later"}, ""},
+	} {
+		for _, size := range []image.Point{{800, 5000}, {1280, 5000}} {
+			opened = nil
+			a.openDesktopEntry(wholeEntry(t, a, id), time.Now())
+			w := newStoreWindow(a, size)
+			said := w.labels()
+			for _, words := range want.says {
+				if !strings.Contains(said, words) {
+					t.Errorf("%s %v: the page does not say %q", id, size, words)
+				}
+			}
+			if strings.Contains(said, "Based on") != strings.HasPrefix(want.says[0], "Based on") {
+				t.Errorf("%s: wrong about what it is based on", id)
+			}
+			expect := []string{"https://github.com/Ryoku-dev/ryostore-app/blob/main/content/subshells/" + id + "/LICENSE"}
+			w.click(t, "Read the licence  ↗")
+			name := "See the original  ↗"
+			if !strings.HasPrefix(want.says[0], "Based on") {
+				name = "See the project  ↗"
+			}
+			if _, ok := w.find(name); ok != (want.link != "") {
+				t.Errorf("%s: link to the original: %v", id, ok)
+			} else if ok {
+				w.click(t, name)
+				expect = append(expect, want.link)
+			}
+			if !slices.Equal(opened, expect) {
+				t.Errorf("%s: opened %v", id, opened)
+			}
+		}
+	}
+}

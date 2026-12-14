@@ -1,6 +1,7 @@
 package desktopcatalog
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -158,6 +159,52 @@ func TestLegacyLockscreensRemainAvailable(t *testing.T) {
 		}
 		if e.Part != "" || len(e.Artwork()) == 0 {
 			t.Fatalf("legacy lockscreen lacks a standalone listing or preview: %s", id)
+		}
+	}
+}
+
+func TestEverySubshellNamesItsLicenceAndWhereItCameFrom(t *testing.T) {
+	entries, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range Filter(entries, "subshells", "") {
+		r := e.Release
+		if r.License == "" || r.Origin != "ryoku-original" && r.Upstream == "" {
+			t.Errorf("%s: licence %q, origin %q, upstream %q", r.ID, r.License, r.Origin, r.Upstream)
+		}
+		if want := "https://github.com/Ryoku-dev/ryostore-app/blob/main/content/subshells/" + r.ID + "/LICENSE"; e.LicenseURL() != want {
+			t.Errorf("%s: licence at %q", r.ID, e.LicenseURL())
+		}
+	}
+}
+
+func TestLicenceOfAStoreCopy(t *testing.T) {
+	e := Entry{Release: Release{ID: "x", Path: "subshells/x", StoreBase: "https://mirror.example/main"}}
+	if got := e.LicenseURL(); got != "https://mirror.example/main/subshells/x/LICENSE" {
+		t.Fatal(got)
+	}
+	e.Release.StoreBase = "file:///srv/store"
+	if got := e.LicenseURL(); got != "" {
+		t.Fatalf("a local store gave %q", got)
+	}
+}
+
+func TestOnlyAWebAddressIsAnUpstream(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://github.com/snowarch/iNiR": "https://github.com/snowarch/iNiR",
+		"http://example.org/x":             "",
+		"file:///etc/passwd":               "",
+		"https://":                         "",
+		"--help":                           "",
+	} {
+		var r Release
+		data, _ := json.Marshal(map[string]string{"upstream": raw})
+		if err := json.Unmarshal(data, &r); err != nil {
+			t.Fatal(err)
+		}
+		if r.Upstream != want {
+			t.Errorf("%q became %q", raw, r.Upstream)
 		}
 	}
 }

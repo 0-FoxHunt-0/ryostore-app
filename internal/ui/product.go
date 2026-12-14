@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -29,10 +30,12 @@ type product struct {
 	picture  func(i int, small bool) (paint.ImageOp, bool)
 	buy      layout.Widget
 	facts    []kit.Fact
-	more     []discoverSection
-	back     *kit.Plaque
-	list     *layout.List
-	start    time.Time
+	// credits name the work an item is built on; an app's source says it.
+	credits layout.Widget
+	more    []discoverSection
+	back    *kit.Plaque
+	list    *layout.List
+	start   time.Time
 }
 
 const (
@@ -73,7 +76,7 @@ func (a *App) productPage(gtx layout.Context, p product) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 		}
 	}
-	side := func(gtx layout.Context) layout.Dimensions {
+	buy := func(gtx layout.Context) layout.Dimensions {
 		return panel(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(p.buy),
@@ -87,6 +90,16 @@ func (a *App) productPage(gtx layout.Context, p product) layout.Dimensions {
 				layout.Rigid(kit.Facts(sharedTheme, p.facts)),
 			)
 		})
+	}
+	side := buy
+	if p.credits != nil {
+		side = func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(buy),
+				layout.Rigid(gap(16)),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return panel(gtx, p.credits) }),
+			)
+		}
 	}
 	rows := []layout.Widget{
 		func(gtx layout.Context) layout.Dimensions { return a.productHead(gtx, p) },
@@ -344,10 +357,66 @@ func (a *App) desktopDetail(gtx layout.Context, e desktopcatalog.Entry) layout.D
 		picture:  func(i int, small bool) (paint.ImageOp, bool) { return a.entryPicture(shown, i, small) },
 		buy:      func(gtx layout.Context) layout.Dimensions { return a.desktopBuy(gtx, e) },
 		facts:    a.desktopFacts(e),
+		credits:  func(gtx layout.Context) layout.Dimensions { return a.desktopCredits(gtx, e) },
 		more:     a.desktopMore(gtx, e),
 		back:     &a.desktopBack, list: &a.desktopDetailList, start: a.detailMotionStart,
 	}
 	return a.productPage(gtx, p)
+}
+
+// basedOn names the project an item was made from. Someone's own project, and
+// what was made for the store itself, is not based on anything.
+func basedOn(e desktopcatalog.Entry) string {
+	u, err := url.Parse(e.Release.Upstream)
+	if err != nil || u.Host == "" || e.Release.Origin == "ryoku-original" {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) < 2 {
+		return u.Host
+	}
+	if owner := parts[0]; strings.EqualFold(owner, "ryoku-dev") || strings.EqualFold(owner, makerLogin(e)) {
+		return ""
+	}
+	return parts[1] + " by " + parts[0]
+}
+
+// desktopCredits is who made an item, what it is based on and its licence.
+func (a *App) desktopCredits(gtx layout.Context, e desktopcatalog.Entry) layout.Dimensions {
+	r := e.Release
+	children := []layout.FlexChild{layout.Rigid(heading(a.theme, 16, "Credits", colors.bright).Layout)}
+	say := func(text string, ink color.NRGBA) {
+		children = append(children, layout.Rigid(layout.Spacer{Height: 8}.Layout), layout.Rigid(label(a.theme, 13, text, ink).Layout))
+	}
+	link := func(id, text, to string) {
+		click := a.desktopPlaque("credit:" + id + ":" + e.ID())
+		if click.Clicked(gtx) {
+			openLink(to)
+		}
+		children = append(children, layout.Rigid(layout.Spacer{Height: 10}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return a.wideButton(gtx, click, text, false, true)
+		}))
+	}
+	made := "Made by "
+	if r.Origin == "ryoku-original" {
+		made = "Made for Ryoku by "
+	}
+	if from := basedOn(e); from != "" {
+		say("Based on "+from, colors.bright)
+	}
+	if r.Author != "" {
+		say(made+r.Author, colors.bright)
+	}
+	if r.License != "" {
+		say("Licence: "+r.License, colors.subtle)
+	}
+	if r.Upstream != "" {
+		link("original", choose(basedOn(e) == "", "See the project  ↗", "See the original  ↗"), r.Upstream)
+	}
+	if to := e.LicenseURL(); to != "" {
+		link("licence", "Read the licence  ↗", to)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
 func (a *App) productMaker(gtx layout.Context, e desktopcatalog.Entry) layout.Dimensions {
@@ -370,10 +439,6 @@ func (a *App) desktopFacts(e desktopcatalog.Entry) []kit.Fact {
 	}
 	if at := acceptedAt(e.CreditID()); !at.IsZero() {
 		facts = append(facts, kit.Fact{Label: "In the store since", Value: at.Format("2 January 2006")})
-	}
-	// the maker is who sent it in; the people it is built on are named as well
-	if login := makerLogin(e); login != "" && e.Release.Author != "" && !strings.EqualFold(login, e.Release.Author) {
-		facts = append(facts, kit.Fact{Label: "Original work by", Value: e.Release.Author})
 	}
 	for _, r := range a.desktopReceipts {
 		if r.Holds(e) {
