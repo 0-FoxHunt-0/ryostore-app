@@ -91,6 +91,9 @@ func Init(ctx context.Context, revision, mode, branch string) Config {
 	if value := os.Getenv("RYOSTORE_UPDATE_BASE"); shaPattern.MatchString(value) {
 		base = value
 	}
+	// What the store starts must not inherit it: a store opened from there after
+	// the system package changed would refuse every update.
+	_ = os.Unsetenv("RYOSTORE_UPDATE_BASE")
 	current = Config{Revision: revision, Mode: mode, Edition: edition, Base: base, Branch: branch}
 	if filepath.IsAbs(root) {
 		current.Root = filepath.Join(root, "ryostore-updates", mode+"-"+edition)
@@ -132,19 +135,34 @@ func SetAutomatic(enabled bool) error {
 
 func Revision() string { return current.Revision }
 
+const upToDate = "Latest tested Ryostore build installed."
+
+// reopen ends the message about a prepared update. A saved one is out of date
+// once the store has reopened, so only current.json decides whether to say it.
+const reopen = " ready. Reopen Ryostore to use it."
+
 func Message() string {
 	if !Available() {
 		return "Automatic updates are unavailable in development or preview builds."
 	}
-	if g, ok := current.active(); ok && g.Revision != current.Revision {
+	g, ok := current.active()
+	if ok && g.Revision != current.Revision {
 		if executablePresent(current.executable(g.Revision)) {
-			return "Update " + g.Revision[:8] + " ready. Reopen Ryostore to use it."
+			return "Update " + g.Revision[:8] + reopen
 		}
 		return "Saved update is missing its executable. Check for updates to repair it."
 	}
 	var s status
-	if readJSON(filepath.Join(current.Root, "status.json"), &s) == nil && s.Message != "" {
-		return s.Message
+	if readJSON(filepath.Join(current.Root, "status.json"), &s) == nil && s.Base == current.Base && s.Message != "" {
+		if !strings.HasSuffix(s.Message, reopen) {
+			return s.Message
+		}
+		if ok {
+			return upToDate
+		}
+		if shaPattern.MatchString(g.Revision) {
+			return "Update " + g.Revision[:8] + " could not start, so this build was kept. Waiting for a newer one."
+		}
 	}
 	return "Checks main for tested updates every 30 minutes while Ryostore is open."
 }
@@ -515,7 +533,7 @@ func (c Config) check(ctx context.Context, force bool) (err error) {
 			return nil
 		}
 	}
-	message := "Latest tested Ryostore build installed."
+	message := upToDate
 	_ = writeJSON(path, status{Base: c.Base, Attempted: time.Now(), Message: "Checking for updates…"})
 	defer func() {
 		if err != nil {
@@ -599,7 +617,7 @@ func (c Config) check(ctx context.Context, force bool) (err error) {
 		return err
 	}
 	c.prune(rev, baseline, c.Revision)
-	message = "Update " + rev[:8] + " ready. Reopen Ryostore to use it."
+	message = "Update " + rev[:8] + reopen
 	return nil
 }
 

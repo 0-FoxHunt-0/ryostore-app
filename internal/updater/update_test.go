@@ -266,6 +266,60 @@ func TestLaunchFailureFallsBack(t *testing.T) {
 	}
 }
 
+// The saved check still says "reopen" when the reopened store reads it.
+func TestReopeningStopsAskingToReopen(t *testing.T) {
+	if runtime.GOOS != "linux" || os.Geteuid() == 0 {
+		t.Skip("user-level Linux updater")
+	}
+	t.Setenv("RYOSTORE_APP_PREVIEW", "")
+	t.Setenv("RYOSTORE_NO_UPDATE", "")
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("RYOSTORE_APP_EDITION", "")
+	t.Setenv("RYOSTORE_UPDATE_BASE", "")
+	was := current
+	t.Cleanup(func() { current = was })
+	base := Init(t.Context(), oldRev, "nix", "")
+	exe := base.executable(newRev)
+	if err := os.MkdirAll(filepath.Dir(exe), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(filepath.Join(base.Root, "current.json"), generation{Revision: newRev, Base: oldRev, Mode: "nix", Edition: "default"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(filepath.Join(base.Root, "status.json"), status{Base: oldRev, Checked: time.Now(), Message: "Update 22222222 ready. Reopen Ryostore to use it."}); err != nil {
+		t.Fatal(err)
+	}
+	if got := Message(); !strings.Contains(got, "Reopen") {
+		t.Fatalf("a waiting update: %q", got)
+	}
+
+	t.Setenv("RYOSTORE_UPDATE_BASE", oldRev)
+	Init(t.Context(), newRev, "nix", "")
+	if got := Message(); got != "Latest tested Ryostore build installed." {
+		t.Errorf("after reopening into the update: %q", got)
+	}
+	if value, ok := os.LookupEnv("RYOSTORE_UPDATE_BASE"); ok {
+		t.Errorf("everything the store starts inherits the base %q", value)
+	}
+
+	// the system package was replaced, so the saved check is about another one
+	Init(t.Context(), nextRev, "nix", "")
+	if got := Message(); strings.Contains(got, "Reopen") {
+		t.Errorf("after a new system package: %q", got)
+	}
+
+	Init(t.Context(), oldRev, "nix", "")
+	if err := os.WriteFile(filepath.Join(base.Root, "rejected-"+newRev), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Message(); got != "Update 22222222 could not start, so this build was kept. Waiting for a newer one." {
+		t.Errorf("after the update failed to start: %q", got)
+	}
+}
+
 func TestUnpublishedMainIsNotUpToDate(t *testing.T) {
 	if runtime.GOOS != "linux" || os.Geteuid() == 0 {
 		t.Skip("user-level Linux updater")
