@@ -19,20 +19,37 @@ Featured cards show a version number where the maker's name belongs.
 
 ### Sidebar
 
-Five destinations, then Settings and Collapse at the foot:
+A file tree like the one in Ryoku Settings (`ryoku/hub/quickshell/components/nav/`
+in the Ryoku repository), which the owner picked over five plain entries with
+chips. From the top: the mark, "Ryostore" and a collapse-all button; the search
+field; the folders; the person's picture and name at the foot, with Settings.
 
-| Destination | Holds |
-|---|---|
-| Discover | the front page |
-| Creators | everyone who makes things for Ryoku |
-| Desktop | every desktop item, with categories as chips on the page |
-| Apps | Ryoku apps, Nixpkgs and Flatpak, with sources and categories as chips |
-| Library | installed apps, installed desktop items and updates, with the number of updates |
+| | Folder | Gloss | Holds |
+|---|---|---|---|
+| 00 | Discover | 発見 | the front page, no children |
+| 01 | Creators | 作者 | each creator with picture and number of items, then "All" |
+| 02 | Shells | 外殻 | Subshells, Bars, Docks, Launchers, Widgets, Sidebars, Overviews |
+| 03 | Look | 外観 | Rices, Colour themes, Lock screens, Fastfetch, Presets |
+| 04 | Panels | 盤面 | settings, notifications, wallpaper pickers, on-screen displays, power menus, clipboard, recording, authentication, keybind guides |
+| 05 | Apps | 応用 | Ryoku apps, Nixpkgs, Flatpak, Creative, Gaming, Development |
+| 06 | Library | 書庫 | Installed, Updates |
 
-The tree, its groups and "More components" go away. Every old category stays
-reachable from the Desktop page: the nine main ones as chips, the rest behind
-"More". View names that other programs or saved state use keep working and open
-the matching page.
+- One folder is open at a time. Opening a page opens its folder. Pressing an open
+  folder closes it.
+- Each row carries its number of items. Library carries a dot while there are
+  updates. An empty category has no row.
+- Arrow keys move, right opens, left closes or goes to the folder, Enter opens the
+  page. `/` and Ctrl+F go to search.
+- In Lithic: numerals, leader lines, kanji and branch lines. In Material, Adwaita
+  and Fluent: icon, name, number and a chevron, without numerals, kanji or lines.
+- Narrow windows keep the folders' icons; pressing one opens the tree over the page.
+
+A page starts with where it is, "Shells / Subshells" (with its number and the
+ruler in Lithic only), then its title, one sentence, the number of items and
+makers, and a picture. Two menus, the maker and the order, replace the chips.
+
+View names that other programs or saved state use keep working and open the
+matching page.
 
 ### Search
 
@@ -51,8 +68,7 @@ you were on.
    again.
 6. Built for Ryoku, then the software rows, as now.
 
-Popular categories leaves the front page because the Desktop page starts with
-them.
+Popular categories leaves the front page because the tree names every one.
 
 ### Creators
 
@@ -73,6 +89,28 @@ submission shows the catalogue's author as plain text, without a page.
 
 One card for a desktop item everywhere: picture, name, maker, one button. The
 button says Get, Installed or Update.
+
+### Profile
+
+The Ryoku account already used by Ryoku Settings, read with
+`ryoku-hub account status`. The store never sees a password or a token, and
+everything else in it works without an account.
+
+- **At the foot of the sidebar:** picture and name, or "Sign in".
+- **Quick look:** pressing it shows the name, "Ryoku account" and whether GitHub is
+  connected, how many items are in the store and in review, sponsored spots with
+  their step (Sent, Approved, Paid, Live), then "Your page" and "Manage account",
+  which opens the account website.
+- **Your page:** the creator page others see, plus what only the owner of it sees:
+  items in review and sponsored spots.
+- **Without GitHub connected:** one line saying why to connect it, and a button to
+  the account website. Not signed in: a button that opens Ryoku Account in Ryoku
+  Settings. On a computer without `ryoku-hub` the row is Settings only.
+
+Items are matched by the GitHub name the account service confirms, never by a name
+somebody types. "In review" is the person's open pull requests on the public
+Ryostore repository. Bookings come from the spots service. Each of these three is
+left out, not shown as zero, while its service doesn't answer.
 
 ### Ready to sell, without selling
 
@@ -116,7 +154,8 @@ spot past its end date is drawn as open, even from a saved copy.
 
 ## Not in this work
 
-- Payments, licences, accounts, ratings or install counts.
+- Payments, licences, ratings or install counts. Signing in inside the store: that
+  stays in Ryoku Settings.
 - Changing how anything is installed, updated or removed.
 - The older Ryostore inside the shell.
 
@@ -130,12 +169,10 @@ spot past its end date is drawn as open, even from a saved copy.
 
 1. **Tidy the tree.** Rename and regroup the 25 rows. Least work, but the
    sidebar stays the catalogue's index instead of a way around.
-2. **Five destinations, categories on the pages.** Chosen. It is how people know
-   stores, it gives creators their own place, and it reuses the pages that exist.
-3. **Top tabs, no sidebar.** Fits fewer entries still, but every other Ryoku app
-   uses a sidebar.
-
-The owner chose the second from a clickable mockup.
+2. **Five destinations, categories as chips.** Shown as a mockup and turned down:
+   the sidebar and the chip rows looked bad.
+3. **A file tree in folders.** Chosen from a mockup on 14 December 2026. It matches
+   Ryoku Settings, keeps every category one press away, and needs no chips.
 
 ## Left to the builder
 
@@ -146,8 +183,9 @@ old tree and are replaced.
 ## Proof it works
 
 The existing tests for installing, updating and removing pass unchanged. New
-tests cover: every catalogue entry is reachable from the five destinations; old
+tests cover: every catalogue entry is reachable from the tree; old
 view names still open; search finds an app, an item and a creator; open,
-reserved, booked, live, ended, closed and offline spots.
+reserved, booked, live, ended, closed and offline spots; the profile signed in,
+signed out, without GitHub and without `ryoku-hub`; the tree by keyboard.
 Pictures of every page in the four styles, light and dark, are looked at before
 release.
