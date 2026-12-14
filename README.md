@@ -15,19 +15,7 @@
 </div><a href="content/subshells/gokko"><img src="content/subshells/gokko/screenshots/subshell/desktop.webp" alt="MacShell desktop, featuring translucent widgets, a dock and a monochrome forest wallpaper" width="100%" /></a>
 
 Ryostore V2 brings first-party Ryoku applications, community creations, desktop customisation, Nixpkgs and Flatpak together in one native marketplace. Built with Go, Gio and Lithic.
-Installation
-Launch with Nix and flakes enabled:
-nix run github:Ryoku-dev/ryostore-app
-Or install into your user profile:
-nix profile install github:Ryoku-dev/ryostore-app
-Already using Ryoku? Open the included Ryostore launcher where available. Desktop customisations require a compatible Ryoku runtime, while the software catalogue also works independently.
-<details>
-<summary><strong>Declarative NixOS installation</strong></summary>
-Add the flake input:
-inputs.ryostore-app.url = "github:Ryoku-dev/ryostore-app";
-Include inputs.ryostore-app.nixosModules.default in your module list and enable:
-programs.ryostore-app.enable = true;
-Rebuild using your normal NixOS workflow. Available for x86_64-linux and aarch64-linux.
+
 </details>Discover
 <table>
   <tr>
@@ -55,19 +43,55 @@ Complete subshells, bars and docks	RyoTunes, RyoManager and RyoPort
 Lockscreens, widgets and launchers	Nixpkgs and Flatpak
 Themes and Fastfetch configurations	Native and portable providers where supported
 
-
 Search, install, customise and manage updates from one library, with installation providers suited to your system. Ryostore does not silently rewrite your NixOS flake.
+
 <details>
-<summary><strong>Development</strong></summary>git clone https://github.com/Ryoku-dev/ryostore-app.git
+<summary><strong>Declarative NixOS installation</strong></summary>
+
+Add the flake input:
+
+```nix
+inputs.ryostore-app.url = "github:Ryoku-dev/ryostore-app";
+```
+
+Include `inputs.ryostore-app.nixosModules.default` in your module list and enable:
+
+```nix
+programs.ryostore-app.enable = true;
+```
+
+Rebuild using your normal NixOS workflow.
+
+Available for `x86_64-linux` and `aarch64-linux`.
+
+</details>
+
+<details>
+<summary><strong>Development</strong></summary>
+
+```bash
+git clone https://github.com/Ryoku-dev/ryostore-app.git
 cd ryostore-app
 nix develop
 make build
 ./build/ryostore-app
+```
+
+Run tests and validation:
+
+```bash
 nix develop -c go test ./...
 nix develop -c go vet ./...
 nix build .#checks.x86_64-linux.package-layout
-See the [documentation](docs/) for architecture, packaging and catalogue submissions. Contributions must retain upstream licensing and attribution, with accurate metadata and real previews.
-</details>Community
+```
+
+See the [documentation](docs/) for architecture, packaging and catalogue submissions.
+
+Contributions must retain upstream licensing and attribution, with accurate metadata and real previews.
+
+</details>
+
+## Community
 <p align="center">Built by the people who make Ryoku their own.</p><p align="center">
 <a href="https://github.com/aethctl"><img src="internal/ui/assets/creators/aethctl.png" alt="aethctl" width="56" /></a>&nbsp; <a href="https://github.com/dodo986"><img src="internal/ui/assets/creators/dodo986.png" alt="dodo986" width="56" /></a>&nbsp; <a href="https://github.com/eduardoaugustolb"><img src="internal/ui/assets/creators/eduardoaugustolb.png" alt="eduardoaugustolb" width="56" /></a>&nbsp; <a href="https://github.com/feelyourwarmth"><img src="internal/ui/assets/creators/feelyourwarmth.png" alt="feelyourwarmth" width="56" /></a>&nbsp; <a href="https://github.com/lhenr1que"><img src="internal/ui/assets/creators/lhenr1que.png" alt="lhenr1que" width="56" /></a>&nbsp; <a href="https://github.com/neur0map"><img src="internal/ui/assets/creators/neur0map.png" alt="neur0map" width="56" /></a>
 </p><p align="center"><sub>Featured catalogue creators. Original upstream attribution is preserved.</sub></p><p align="center">
