@@ -153,7 +153,8 @@ type App struct {
 	galleryMotionStart                       time.Time
 	galleryThumbButtons                      map[string]*kit.Click
 	sheetRuler                               kit.TickRuler
-	pageMaker                                string
+	pageMaker, pageOrigin                    string
+	originPicker                             kit.Picker
 	pageOrder                                itemOrder
 	makerPicker, orderPicker, categoryPicker kit.Picker
 	// menuOpen is whether the last frame drew an open menu
@@ -162,7 +163,7 @@ type App struct {
 	searchAsked                                    bool
 	installedKind                                  kit.Segmented
 	arranged                                       []desktopcatalog.Entry
-	arrangedMakers                                 []string
+	arrangedMakers, arrangedOrigins                []string
 	arrangedKey                                    string
 	desktopButtons                                 map[string]*kit.Click
 	desktopBack                                    kit.Plaque

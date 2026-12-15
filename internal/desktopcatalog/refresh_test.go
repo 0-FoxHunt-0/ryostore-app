@@ -168,3 +168,38 @@ func TestAnOlderStoreKeepsTheKnownLicence(t *testing.T) {
 		}
 	}
 }
+
+func TestOfficialCreditsRefreshWithoutReplacingThePayload(t *testing.T) {
+	entries, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := entries[0].Release
+	oldSHA := r.ManifestSHA
+	r.Author = "Updated author"
+	r.Origin = "upstream"
+	r.Upstream = "https://example.org/project"
+	r.Description = "A port."
+	r.ManifestSHA = strings.Repeat("a", 64)
+	data, _ := json.Marshal(map[string]any{"subshells": []Release{r}})
+	got, err := mergeRegistry(data, storeorigin.UnstableBase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, e := range got {
+		if e.Release.ID != r.ID {
+			continue
+		}
+		seen++
+		if e.Release.Author != r.Author || e.Release.Origin != r.Origin || e.Release.Upstream != r.Upstream || e.Release.Description != r.Description {
+			t.Fatalf("stale credits for %s", e.ID())
+		}
+		if e.Release.StoreBase != "" || e.Release.ManifestSHA != oldSHA {
+			t.Fatalf("replaced payload for %s", e.ID())
+		}
+	}
+	if seen < 2 {
+		t.Error("expected the release and its parts")
+	}
+}

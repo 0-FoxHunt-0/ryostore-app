@@ -139,7 +139,7 @@ func creatorDirectory(entries []desktopcatalog.Entry, apps []model.Application) 
 		if !creatorCategoryVisible(e.Category) {
 			continue
 		}
-		if credit, ok := submissionFor(e.CreditID()); ok {
+		if credit, ok := submissionFor(e.CreditID()); ok && credit.Login != "" {
 			p := get(credit.Login)
 			if e.Part != "" {
 				p.components = append(p.components, e)

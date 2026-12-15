@@ -41,13 +41,23 @@ func (a *App) cardAction(e desktopcatalog.Entry) cardAction {
 	return action
 }
 
-// maker is who submitted an item, or else who its release names; only the first
-// has a page here.
+// A profile link belongs on a byline only when the submitter is the creator.
 func (a *App) maker(e desktopcatalog.Entry) (name string, linked bool) {
-	if login := makerLogin(e); login != "" {
-		return login, true
+	name = makerName(e)
+	return name, name != "" && strings.EqualFold(name, makerLogin(e))
+}
+
+func (a *App) originBadge(gtx layout.Context, e desktopcatalog.Entry) layout.Dimensions {
+	text := originLabel(e)
+	if text == "" {
+		return layout.Dimensions{}
 	}
-	return e.Release.Author, false
+	gtx.Constraints.Min = image.Point{}
+	fill := blendColor(colors.surface, colors.bright, 0.12)
+	if e.Release.Origin == "ryoku-original" {
+		fill = blendColor(colors.surface, colors.accent, 0.24)
+	}
+	return statusBadge(gtx, a.theme, text, colors.bright, fill)
 }
 
 // partOf says what a part is: on its category's page where it comes from, and
@@ -101,12 +111,18 @@ func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 							}),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								return layout.Inset{Top: 12, Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-									name, part := heading(a.theme, 16, e.Name, colors.bright), label(a.theme, 11, a.partOf(e), colors.subtle)
-									name.MaxLines, part.MaxLines = 1, 1
-									return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+									title := e.Name
+									if part := a.partOf(e); part != "" {
+										title += " · " + part
+									}
+									name := heading(a.theme, 16, title, colors.bright)
+									name.MaxLines = 1
+									return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 										layout.Flexed(1, name.Layout),
 										layout.Rigid(layout.Spacer{Width: 8}.Layout),
-										layout.Rigid(part.Layout),
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+											return a.originBadge(gtx, e)
+										}),
 									)
 								})
 							}),
@@ -121,7 +137,7 @@ func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 									return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 										layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.makerLine(gtx, "card:"+e.ID(), e, colors.subtle) }),
 										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-											if !a.teamItem(e) {
+											if e.Release.Origin == "upstream" || !a.teamItem(e) {
 												return layout.Dimensions{}
 											}
 											return layout.Inset{Left: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.teamBadge(gtx, true) })

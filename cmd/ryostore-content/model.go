@@ -69,6 +69,7 @@ type Item struct {
 	Art                 string `json:"art,omitempty"`
 	ArtRaw              string `json:"artRaw,omitempty"`
 	Author              string `json:"author,omitempty"`
+	Origin              string `json:"origin,omitempty"`
 	Version             string `json:"version,omitempty"`
 	Manifest            string `json:"manifest,omitempty"`
 	ManifestSHA256      string `json:"manifestSha256,omitempty"`

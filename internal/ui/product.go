@@ -326,7 +326,7 @@ func (a *App) desktopBuy(gtx layout.Context, e desktopcatalog.Entry) layout.Dime
 	children = append(children, layout.Rigid(layout.Spacer{Height: 12}.Layout), layout.Rigid(label(a.theme, 13, state.message, colors.subtle).Layout))
 	if !a.teamItem(e) {
 		children = append(children, layout.Rigid(layout.Spacer{Height: 12}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return a.outsideNote(gtx, "Not made by the Ryoku team.")
+			return a.outsideNote(gtx, "Community submission")
 		}))
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
@@ -407,6 +407,9 @@ func (a *App) desktopCredits(gtx layout.Context, e desktopcatalog.Entry) layout.
 	if r.Author != "" {
 		say(made+r.Author, colors.bright)
 	}
+	if r.Origin == "upstream" && a.teamItem(e) {
+		say("Maintained by the Ryoku team", colors.subtle)
+	}
 	if r.License != "" {
 		say("Licence: "+r.License, colors.subtle)
 	}
@@ -420,11 +423,16 @@ func (a *App) desktopCredits(gtx layout.Context, e desktopcatalog.Entry) layout.
 }
 
 func (a *App) productMaker(gtx layout.Context, e desktopcatalog.Entry) layout.Dimensions {
-	children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.makerLine(gtx, "page:"+e.ID(), e, colors.bright) })}
-	if a.teamItem(e) {
-		children = append(children, layout.Rigid(layout.Spacer{Width: 10}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.teamBadge(gtx, false) }))
+	byline := []layout.Widget{func(gtx layout.Context) layout.Dimensions {
+		return a.makerLine(gtx, "page:"+e.ID(), e, colors.bright)
+	}}
+	if originLabel(e) != "" {
+		byline = append(byline, func(gtx layout.Context) layout.Dimensions { return a.originBadge(gtx, e) })
 	}
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+	if e.Release.Origin != "upstream" && a.teamItem(e) {
+		byline = append(byline, func(gtx layout.Context) layout.Dimensions { return a.teamBadge(gtx, false) })
+	}
+	return controlRow(gtx, byline)
 }
 
 // kindOf names one thing of a category: every plural among them only adds an s.
@@ -476,15 +484,15 @@ func (a *App) desktopMore(gtx layout.Context, e desktopcatalog.Entry) []discover
 	shown := func(other desktopcatalog.Entry) bool {
 		return other.Release.ID == e.Release.ID || other.Part != "" && e.Part == ""
 	}
-	login := makerLogin(e)
-	if login != "" {
+	login, linked := a.maker(e)
+	if linked {
 		made := slices.DeleteFunc(arrange(desktopcatalog.BrowseFilter(a.desktopEntries, "", ""), login, orderNewest), func(other desktopcatalog.Entry) bool { return other.Part != "" || shown(other) })
 		if len(made) > 0 {
 			out = append(out, discoverSection{id: "maker", title: "More by " + login, build: a.cards(made[:min(cols, len(made))]), all: "by " + login, open: func() { a.openCreator(login) }})
 		}
 	}
 	kin := slices.DeleteFunc(arrange(desktopcatalog.BrowseFilter(a.desktopEntries, e.Category, ""), "", orderNewest), func(other desktopcatalog.Entry) bool {
-		return shown(other) || login != "" && makerLogin(other) == login
+		return shown(other) || linked && makerName(other) == login
 	})
 	if len(kin) > 0 {
 		title := desktopViewLabel(desktopPrefix + e.Category)

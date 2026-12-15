@@ -39,6 +39,7 @@ type Release struct {
 	Name          string              `json:"name"`
 	Version       string              `json:"version"`
 	Author        string              `json:"author"`
+	Official      bool                `json:"official"`
 	Upstream      string              `json:"upstream"`
 	Origin        string              `json:"origin"`
 	License       string              `json:"license"`

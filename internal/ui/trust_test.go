@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"image"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/Ryoku-dev/ryostore-app/internal/provider"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 	"github.com/Ryoku-dev/ryostore-app/internal/team"
 )
 
@@ -41,7 +43,7 @@ func TestAnOutsideItemAsksFirst(t *testing.T) {
 	if !a.asking.Dialog.Open || len(a.jobs) != 0 {
 		t.Fatalf("asked %v, %d jobs", a.asking.Dialog.Open, len(a.jobs))
 	}
-	if said := w.labels(); !strings.Contains(said, "lhenr1que, who is not on the Ryoku team") {
+	if said := w.labels(); !strings.Contains(said, "Caelestia is by caelestia-dots contributors. This is a community submission.") {
 		t.Error("the question does not say who made it")
 	}
 	w.press(key.NameEscape)
@@ -141,5 +143,30 @@ func TestAPartDoesNotAgreeToTheWhole(t *testing.T) {
 	a.getDesktop(e)
 	if !a.asking.Dialog.Open || len(a.jobs) != 0 {
 		t.Errorf("asked %v, %d jobs", a.asking.Dialog.Open, len(a.jobs))
+	}
+}
+
+func TestNewTeamSubmissionAndUntrustedMirror(t *testing.T) {
+	a := treeFixture(t)
+	var r desktopcatalog.Release
+	if err := json.Unmarshal([]byte(`{"id":"new-shell","name":"New","author":"dodo986","origin":"ryoku-original","official":true}`), &r); err != nil {
+		t.Fatal(err)
+	}
+	r.StoreBase = storeorigin.UnstableBase
+	e := desktopcatalog.Entry{Category: "subshells", Release: r}
+	if !a.teamItem(e) {
+		t.Fatal("an approved new release needs no embedded PR entry")
+	}
+	e.Release.StoreBase = "https://mirror.example"
+	if a.teamItem(e) {
+		t.Fatal("a mirror granted its own team badge")
+	}
+	e.Release.ID = "valentines"
+	if a.teamItem(e) {
+		t.Fatal("a mirror reused a verified login")
+	}
+	e.Release.StoreBase = storeorigin.UnstableBase
+	if name, linked := a.maker(e); name != "dodo986" || !linked || !a.teamItem(e) {
+		t.Fatalf("Valentines credit = %q, linked = %v, team = %v", name, linked, a.teamItem(e))
 	}
 }

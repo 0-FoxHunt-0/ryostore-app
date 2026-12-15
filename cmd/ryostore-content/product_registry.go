@@ -70,7 +70,7 @@ func sourceEntryItem(source, base, category string, entry ProductEntry) (Item, e
 		ID: entry.ID, Category: category, Name: entry.Name,
 		Summary: entry.Summary, Description: entry.Description,
 		Art:    resolveAsset(base, entry.Path, entry.Preview),
-		Author: entry.Author, Version: entry.Version,
+		Author: entry.Author, Origin: entry.Origin, Version: entry.Version,
 		Manifest: entry.Manifest, ManifestSHA256: entry.ManifestSHA256,
 		Screenshots: resolveAssets(base, entry.Path, entry.Screenshots),
 		Tags:        entry.Tags, Accent: entry.Accent, Surface: entry.Surface,

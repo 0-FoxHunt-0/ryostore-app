@@ -70,16 +70,14 @@ func mergeRegistry(raw []byte, base string) ([]Entry, error) {
 		}
 	}
 	selected := make(map[string]bool)
-	paused := make(map[string]Release)
+	latest := make(map[string]Release)
 	for _, e := range remote {
 		if e.Part != "" {
 			continue
 		}
 		r := e.Release
 		old, exists := local[r.ID]
-		if r.DownloadPaused {
-			paused[r.ID] = r
-		}
+		latest[r.ID] = r
 		// The app can ship a newer revision or curated fixes to the same
 		// version. Keep those local payloads unless a mirror was selected.
 		selected[r.ID] = !exists || (old.ManifestSHA != r.ManifestSHA &&
@@ -102,9 +100,17 @@ func mergeRegistry(raw []byte, base string) ([]Entry, error) {
 			if selected[e.Release.ID] {
 				continue
 			}
-			if pause, ok := paused[e.Release.ID]; ok {
-				e.Release.DownloadPaused = true
-				e.Release.DownloadPauseReason = pause.DownloadPauseReason
+			r := &e.Release
+			if update, ok := latest[r.ID]; ok {
+				if update.DownloadPaused {
+					r.DownloadPaused = true
+					r.DownloadPauseReason = update.DownloadPauseReason
+				}
+				// Credits can change without a payload update. Keep the local install and artwork.
+				if storeorigin.IsOfficialURL(base) && update.Version == r.Version {
+					r.Author, r.Origin, r.Upstream = update.Author, update.Origin, update.Upstream
+					r.Description, r.Official = update.Description, update.Official
+				}
 			}
 		}
 		entries = append(entries, e)

@@ -124,6 +124,7 @@ func TestEscapeShutsAMenu(t *testing.T) {
 		open func(a *App) *kit.Picker
 	}{
 		{"order", func(a *App) *kit.Picker { a.navigate(desktopPrefix + "subshells"); return &a.orderPicker }},
+		{"origin", func(a *App) *kit.Picker { a.navigate(desktopPrefix + "subshells"); return &a.originPicker }},
 		{"maker", func(a *App) *kit.Picker { a.navigate(desktopPrefix + "subshells"); return &a.makerPicker }},
 		{"category", func(a *App) *kit.Picker { a.navigate(viewBrowse); return &a.categoryPicker }},
 	} {
@@ -156,7 +157,7 @@ func TestEscapeShutsAMenu(t *testing.T) {
 func TestTheMakerMenuAndTheCountAgree(t *testing.T) {
 	a := treeFixture(t)
 	a.navigate(desktopPrefix + "subshells")
-	a.pageMaker = "dodo986"
+	a.pageMaker = "aethctl"
 	w := newStoreWindow(a, image.Pt(1280, 820))
 	if words := strings.ToLower(w.labels()); !strings.Contains(words, "·  1 creator") {
 		t.Errorf("one maker's page counts others: %q", words)
@@ -201,5 +202,38 @@ func TestInstalledOpensWhereSomethingIs(t *testing.T) {
 		if _, row, ok := a.openRow(); a.view != tc.want || !ok || row.id != viewInstalled {
 			t.Errorf("%s: the sidebar opened %s", tc.name, a.view)
 		}
+	}
+}
+
+func TestOriginFilterUsesCreatorsAndResetsOnNavigation(t *testing.T) {
+	a := treeFixture(t)
+	a.navigate(desktopPrefix + "subshells")
+	a.pageOrigin = "Upstream"
+	ports := a.arrangedEntries("subshells")
+	if len(ports) == 0 || slices.Contains(a.arrangedMakers, "neur0map") || !slices.Contains(a.arrangedMakers, "ilyamiro") {
+		t.Fatalf("upstream makers %v", a.arrangedMakers)
+	}
+	for _, e := range ports {
+		if e.Release.Origin != "upstream" {
+			t.Errorf("upstream list included %s", e.ID())
+		}
+	}
+	a.pageMaker = "ilyamiro"
+	if got := a.arrangedEntries("subshells"); len(got) != 1 || got[0].Release.ID != "python" {
+		t.Fatal("Python is missing from its author's filter")
+	}
+	a.pageOrigin = "Original"
+	originals := a.arrangedEntries("subshells")
+	if len(originals) == 0 || a.pageMaker != "" {
+		t.Fatal("stale author filter")
+	}
+	for _, e := range originals {
+		if e.Release.Origin != "ryoku-original" {
+			t.Errorf("originals included %s", e.ID())
+		}
+	}
+	a.navigate(desktopPrefix + "dock")
+	if a.pageOrigin != "" {
+		t.Fatal("origin filter leaked to Docks")
 	}
 }

@@ -5,13 +5,10 @@ import (
 	"testing"
 )
 
-// The registry now carries each product's provenance links. They are pass-through
-// only: the JSON tags must decode a registry entry, and productEntryItem must copy
-// them onto the item the app renders. A missing discord is the common case (only
-// upstream is required), so it must land as an empty string, not leak a stale one.
-func TestProductEntryItemCarriesProvenanceLinks(t *testing.T) {
+func TestProductEntryItemCarriesProvenance(t *testing.T) {
 	raw := []byte(`[
-		{"id":"linked","upstream":"https://github.com/ryoku-dev/orbit","discord":"https://discord.gg/ryoku"},
+		{"id":"linked","upstream":"https://github.com/ryoku-dev/orbit","discord":"https://discord.gg/ryoku",
+		 "author":"Creator","description":"Ported by Maintainer.","origin":"upstream"},
 		{"id":"lone","upstream":"https://github.com/ryoku-dev/lone"}
 	]`)
 	var entries []ProductEntry
@@ -28,6 +25,9 @@ func TestProductEntryItemCarriesProvenanceLinks(t *testing.T) {
 	}
 	if linked.Discord != "https://discord.gg/ryoku" {
 		t.Errorf("discord = %q, want the entry's own invite", linked.Discord)
+	}
+	if linked.Author != "Creator" || linked.Description != "Ported by Maintainer." || linked.Origin != "upstream" {
+		t.Errorf("lost credits: author %q, description %q, origin %q", linked.Author, linked.Description, linked.Origin)
 	}
 
 	lone, err := productEntryItem("", "barstyles", entries[1])

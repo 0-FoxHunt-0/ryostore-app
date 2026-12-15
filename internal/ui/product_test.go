@@ -12,6 +12,7 @@ import (
 
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 )
 
 func givePictures(a *App, e desktopcatalog.Entry, size image.Point) {
@@ -176,5 +177,27 @@ func TestAnItemsPageCreditsTheOriginal(t *testing.T) {
 				t.Errorf("%s: opened %v", id, opened)
 			}
 		}
+	}
+}
+
+func TestTeamAndOriginReadIndependently(t *testing.T) {
+	a := treeFixture(t)
+	valentines := desktopcatalog.Entry{Category: "subshells", Name: "Valentines", Release: desktopcatalog.Release{
+		ID: "valentines", Name: "Valentines", Version: "2.0.0", Author: "dodo986", Origin: "ryoku-original", Official: true, StoreBase: storeorigin.UnstableBase,
+	}}
+	a.desktopEntries = append(a.desktopEntries, valentines)
+	a.navigate(desktopPrefix + "subshells")
+	w := newStoreWindow(a, image.Pt(1280, 940))
+	if labels := w.labels(); !strings.Contains(labels, "View submissions by dodo986") || !strings.Contains(labels, "Original") || !strings.Contains(labels, "Upstream") {
+		t.Error("missing credit or origin on subshell cards")
+	}
+	w.click(t, "Valentines")
+	if labels := w.labels(); !strings.Contains(labels, "Made by the Ryoku team") || !strings.Contains(labels, "Made for Ryoku by dodo986") || strings.Contains(labels, "Community submission") {
+		t.Error("the Valentines page does not recognize its creator")
+	}
+	a.openDesktopEntry(wholeEntry(t, a, "iris"), time.Now())
+	w.frames()
+	if labels, _, _ := strings.Cut(w.labels(), "What is inside"); !strings.Contains(labels, "Upstream") || !strings.Contains(labels, "Maintained by the Ryoku team") || strings.Contains(labels, "Made by the Ryoku team") {
+		t.Errorf("wrong Shima attribution: %s", labels)
 	}
 }

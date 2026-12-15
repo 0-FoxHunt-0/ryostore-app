@@ -229,3 +229,30 @@ func TestAuthorsHaveNoAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestUpstreamCredits(t *testing.T) {
+	a := treeFixture(t)
+	for id, want := range map[string]string{"ii-p3drovfx": "P3DROVFX, Scrimas, vaguesyntax, end-4", "iris": "snowarch and iNiR contributors", "python": "ilyamiro", "tansu": "Blapples", "ricelin": "Gakuseei"} {
+		e := wholeEntry(t, a, id)
+		if name, linked := a.maker(e); name != want || linked || e.Release.Origin != "upstream" {
+			t.Errorf("%s shows %q (linked %v, origin %q)", id, name, linked, e.Release.Origin)
+		}
+		for _, part := range a.desktopEntries {
+			if part.Release.ID == id && part.Part != "" {
+				if name, _ := a.maker(part); name != want {
+					t.Errorf("%s credits %q", part.ID(), name)
+					break
+				}
+			}
+		}
+	}
+	for _, profile := range a.creatorProfiles() {
+		if profile.name == "neur0map" {
+			for _, e := range profile.desktop {
+				if e.Release.Origin == "upstream" {
+					t.Errorf("bulk import credited as creation: %s", e.ID())
+				}
+			}
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/Ryoku-dev/ryostore-app/internal/provider"
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 	"github.com/Ryoku-dev/ryostore-app/internal/team"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/symbols"
@@ -50,25 +51,37 @@ func (a *App) onTeam(login string) bool {
 	return a.team.Has(login)
 }
 
-// bundledAuthors are the authors in the catalogue this program came with. The
-// one from the internet can write anything there.
-var bundledAuthors = sync.OnceValue(func() map[string]string {
-	authors := map[string]string{}
+// The verified submission record and the official catalogue establish who maintains
+// a release. A creator name on the internet cannot dismiss the install warning.
+var bundledReleases = sync.OnceValue(func() map[string]desktopcatalog.Release {
+	releases := map[string]desktopcatalog.Release{}
 	entries, _ := desktopcatalog.Load()
 	for _, e := range entries {
-		authors[e.CreditID()] = e.Release.Author
+		if e.Part == "" {
+			releases[e.CreditID()] = e.Release
+		}
 	}
-	return authors
+	return releases
 })
 
-// teamItem says whether someone on the Ryoku team sent an item in. One from
-// before there were submissions goes by its author in the bundled catalogue.
 func (a *App) teamItem(e desktopcatalog.Entry) bool {
+	r := e.Release
+	if r.StoreBase != "" && !storeorigin.IsOfficialURL(r.StoreBase) {
+		// A mirror may reuse a known id for different content.
+		local, ok := bundledReleases()[e.CreditID()]
+		if !ok || local.ManifestSHA != r.ManifestSHA {
+			return false
+		}
+		r = local
+	}
+	if e.ProductCategory() == "subshells" && r.Official {
+		return true
+	}
 	if login := makerLogin(e); login != "" {
 		return a.onTeam(login)
 	}
-	author := bundledAuthors()[e.CreditID()]
-	return strings.Contains(author, "Ryoku Team") || a.onTeam(author)
+	author := bundledReleases()[e.CreditID()].Author
+	return author == "Ryoku Team" || a.onTeam(author)
 }
 
 func (a *App) teamApp(item model.Application) bool {
@@ -129,8 +142,10 @@ func (a *App) getDesktop(e desktopcatalog.Entry) {
 		a.installDesktop(e)
 		return
 	}
-	maker, _ := a.maker(e)
-	by := choose(maker == "", "The Ryoku team did not make "+e.Name+".", e.Name+" is by "+maker+", who is not on the Ryoku team.")
+	by := "This is a community submission."
+	if maker := makerName(e); maker != "" {
+		by = e.Name + " is by " + maker + ". " + by
+	}
 	a.ask(question{
 		title:  "Install " + e.Name + "?",
 		body:   by + " It will run on your desktop with the same access to your files as you have. Install it only if you trust who made it.",

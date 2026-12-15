@@ -24,10 +24,10 @@
     "accepted": "2026-11-17"
   },
   "desktop:end-4-pc": {
-    "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-revamped",
     "pr": 11,
-    "accepted": "2026-12-01"
+    "accepted": "2026-12-01",
+    "submittedBy": "neur0map"
   },
   "desktop:glasspane": {
     "login": "aethctl",
@@ -42,16 +42,16 @@
     "accepted": "2026-10-23"
   },
   "desktop:hakuspace": {
-    "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-revamped",
     "pr": 11,
-    "accepted": "2026-12-01"
+    "accepted": "2026-12-01",
+    "submittedBy": "neur0map"
   },
   "desktop:ii-p3drovfx": {
-    "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-revamped",
     "pr": 11,
-    "accepted": "2026-12-01"
+    "accepted": "2026-12-01",
+    "submittedBy": "neur0map"
   },
   "desktop:imi": {
     "login": "dodo986",
@@ -72,10 +72,10 @@
     "accepted": "2026-11-01"
   },
   "desktop:minflair": {
-    "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-revamped",
     "pr": 11,
-    "accepted": "2026-12-01"
+    "accepted": "2026-12-01",
+    "submittedBy": "neur0map"
   },
   "desktop:orbit": {
     "login": "aethctl",
@@ -84,10 +84,10 @@
     "accepted": "2026-09-11"
   },
   "desktop:oxta": {
-    "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-revamped",
     "pr": 11,
-    "accepted": "2026-12-01"
+    "accepted": "2026-12-01",
+    "submittedBy": "neur0map"
   },
   "desktop:ricelin": {
     "login": "feelyourwarmth",
@@ -106,6 +106,12 @@
     "repo": "Ryoku-dev/ryostore",
     "pr": 95,
     "accepted": "2026-10-20"
+  },
+  "desktop:valentines": {
+    "login": "dodo986",
+    "repo": "Ryoku-dev/ryostore",
+    "pr": 254,
+    "accepted": "2026-12-15"
   },
   "ryoku:qmk-hid": {
     "login": "neur0map",

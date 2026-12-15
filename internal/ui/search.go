@@ -114,7 +114,7 @@ func (a *App) searchItems(q string) []desktopcatalog.Entry {
 		text := strings.Join([]string{e.Name, e.Release.Name, e.Release.Summary, e.Part}, " ")
 		// a bar stands for its whole collection, the other parts come with theirs
 		if e.Part == "" || e.Part == "bar" {
-			text += " " + e.Release.Author + " " + makerLogin(e)
+			text += " " + e.Release.Author + " " + makerLogin(e) + " " + originLabel(e)
 		}
 		text = strings.ToLower(text)
 		if !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) }) {

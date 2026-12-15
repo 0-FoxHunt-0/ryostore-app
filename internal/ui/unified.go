@@ -114,9 +114,22 @@ func (a *App) desktopPage(gtx layout.Context) layout.Dimensions {
 // arrangedEntries are a category's items as the page's menus ask for them, and
 // arrangedMakers everyone who made one. Both are kept until something changes.
 func (a *App) arrangedEntries(category string) []desktopcatalog.Entry {
-	key := fmt.Sprint(a.catalogEpoch, len(a.desktopEntries), category, "\x00", a.pageMaker, a.pageOrder)
+	key := fmt.Sprint(a.catalogEpoch, len(a.desktopEntries), category, "\x00", a.pageOrigin, "\x00", a.pageMaker, a.pageOrder)
 	if key != a.arrangedKey {
 		all := desktopcatalog.BrowseFilter(a.desktopEntries, category, "")
+		a.arrangedOrigins = nil
+		for _, e := range all {
+			if label := originLabel(e); label != "" && !slices.Contains(a.arrangedOrigins, label) {
+				a.arrangedOrigins = append(a.arrangedOrigins, label)
+			}
+		}
+		slices.Sort(a.arrangedOrigins)
+		if !slices.Contains(a.arrangedOrigins, a.pageOrigin) {
+			a.pageOrigin = ""
+		}
+		if a.pageOrigin != "" {
+			all = slices.DeleteFunc(all, func(e desktopcatalog.Entry) bool { return originLabel(e) != a.pageOrigin })
+		}
 		a.arrangedKey, a.arrangedMakers = key, makersOf(all)
 		if !slices.Contains(a.arrangedMakers, a.pageMaker) {
 			// a refresh can take the chosen maker away
@@ -663,6 +676,9 @@ func (a *App) installedReceiptTile(gtx layout.Context, item installedReceiptItem
 	entry, hasEntry := item.entry, item.hasEntry
 
 	var metaParts []string
+	if hasEntry && originLabel(entry) != "" {
+		metaParts = append(metaParts, originLabel(entry))
+	}
 	if hasEntry && entry.Release.Author != "" {
 		metaParts = append(metaParts, entry.Release.Author)
 	}

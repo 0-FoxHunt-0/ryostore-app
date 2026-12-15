@@ -48,7 +48,7 @@ func pageSentence(view, source, category string) string {
 	case isDesktopView(view):
 		return categorySentences[strings.TrimPrefix(view, desktopPrefix)]
 	case view == viewCreators:
-		return "The people who make things for Ryoku."
+		return "Meet the people who create original work and bring upstream projects to Ryoku."
 	case view == viewDevApps:
 		return "What people on the Ryoku team make on their own."
 	case view == viewDownloads:
@@ -96,15 +96,36 @@ func acceptedAt(id string) time.Time {
 	return at
 }
 
+// makerLogin is a verified submission account. It may belong to a porter.
 func makerLogin(e desktopcatalog.Entry) string {
 	credit, _ := submissionFor(e.CreditID())
 	return credit.Login
 }
 
+func makerName(e desktopcatalog.Entry) string {
+	if e.Release.Author != "" && e.ProductCategory() == "subshells" {
+		return e.Release.Author
+	}
+	if login := makerLogin(e); login != "" {
+		return login
+	}
+	return e.Release.Author
+}
+
+func originLabel(e desktopcatalog.Entry) string {
+	switch e.Release.Origin {
+	case "ryoku-original":
+		return "Original"
+	case "upstream":
+		return "Upstream"
+	}
+	return ""
+}
+
 func makersOf(entries []desktopcatalog.Entry) []string {
 	var makers []string
 	for _, e := range entries {
-		if m := makerLogin(e); m != "" && !slices.Contains(makers, m) {
+		if m := makerName(e); m != "" && !slices.Contains(makers, m) {
 			makers = append(makers, m)
 		}
 	}
@@ -117,7 +138,7 @@ func makersOf(entries []desktopcatalog.Entry) []string {
 func arrange(entries []desktopcatalog.Entry, maker string, order itemOrder) []desktopcatalog.Entry {
 	out := make([]desktopcatalog.Entry, 0, len(entries))
 	for _, e := range entries {
-		if maker == "" || creatorKey(makerLogin(e)) == creatorKey(maker) {
+		if maker == "" || creatorKey(makerName(e)) == creatorKey(maker) {
 			out = append(out, e)
 		}
 	}
@@ -127,7 +148,7 @@ func arrange(entries []desktopcatalog.Entry, maker string, order itemOrder) []de
 	}
 	keys := make(map[string]sortKey, len(out))
 	for _, e := range out {
-		keys[e.ID()] = sortKey{acceptedAt(e.CreditID()), creatorKey(makerLogin(e)), strings.ToLower(e.Name)}
+		keys[e.ID()] = sortKey{acceptedAt(e.CreditID()), creatorKey(makerName(e)), strings.ToLower(e.Name)}
 	}
 	slices.SortStableFunc(out, func(x, y desktopcatalog.Entry) int {
 		a, b := keys[x.ID()], keys[y.ID()]
@@ -291,10 +312,17 @@ func (a *App) picker(p *kit.Picker, w unit.Dp, options []string, selected int, c
 	}
 }
 
-// makerMenus are the two menus over a list of desktop items.
+// makerMenus are the filters and sort menu over a list of desktop items.
 func (a *App) makerMenus() []layout.Widget {
 	makers := a.arrangedMakers
 	var menus []layout.Widget
+	if len(a.arrangedOrigins) > 1 {
+		options := append([]string{"All origins"}, a.arrangedOrigins...)
+		menus = append(menus, a.picker(&a.originPicker, 150, options, slices.Index(a.arrangedOrigins, a.pageOrigin)+1, func(i int) {
+			a.pageOrigin, a.pageMaker = choose(i == 0, "", options[i]), ""
+			a.desktopList.Position = layout.Position{}
+		}))
+	}
 	if len(makers) > 1 || a.pageMaker != "" {
 		options := append([]string{"Any creator"}, makers...)
 		menus = append(menus, a.picker(&a.makerPicker, 190, options, slices.Index(makers, a.pageMaker)+1, func(i int) {

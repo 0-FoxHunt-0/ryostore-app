@@ -23,7 +23,7 @@ func TestCreatorDirectoryUsesSubmissionPRs(t *testing.T) {
 	}
 	a.desktopEntries = entries
 	profiles := a.creatorProfiles()
-	expected := map[string]int{"aethctl": 21, "dodo986": 4, "feelyourwarmth": 2, "neur0map": 8, "lhenr1que": 1, "eduardoaugustolb": 1}
+	expected := map[string]int{"aethctl": 21, "dodo986": 4, "feelyourwarmth": 2, "neur0map": 3, "lhenr1que": 1, "eduardoaugustolb": 1}
 	if len(profiles) != len(expected) {
 		t.Fatalf("unexpected profiles: %d", len(profiles))
 	}
@@ -137,6 +137,9 @@ func TestCreatorProfilesHideSecondaryCategories(t *testing.T) {
 func TestEveryCreditedCreatorHasBundledAvatar(t *testing.T) {
 	a := storefrontFixture(t)
 	for _, credit := range submissionCredits {
+		if credit.Login == "" && credit.SubmittedBy != "" {
+			continue // A catalogue import has no linked creator.
+		}
 		avatar, ok := creatorAvatars[creatorKey(credit.Login)]
 		if !ok || avatar.Size() != image.Pt(256, 256) {
 			t.Fatalf("missing or invalid GitHub avatar: %s", credit.Login)

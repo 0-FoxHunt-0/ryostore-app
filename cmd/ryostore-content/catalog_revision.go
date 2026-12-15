@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"sort"
@@ -11,7 +12,7 @@ import (
 
 // catalogRevision is a stable fingerprint of what the catalogue offers: the
 // sorted identity of every item (category, id, version, manifest digest), its
-// gates, and the project it says it comes from. It ignores volatile fields
+// gates, credits and project links. It ignores volatile fields
 // (generatedAt, offline flags, local install state) so it changes only when
 // upstream content does -- a new item, a version bump, a changed manifest, a
 // pause/resume, a product newly declaring (or dropping) the window manager it is
@@ -24,6 +25,12 @@ func catalogRevision(cat Catalog) string {
 		it := &cat.Items[i]
 		line := strings.Join([]string{it.Category, it.ID, it.Version, it.ManifestSHA256,
 			gateFingerprint(it), provenanceFingerprint(it)}, "\x1f")
+		// Port credits live in the description. JSON keeps separators inside each field.
+		if it.Author != "" || it.Origin != "" || it.Description != "" {
+			credits, _ := json.Marshal([3]string{it.Author, it.Origin, it.Description})
+			sum := sha256.Sum256(credits)
+			line += "\x1fcredits:" + hex.EncodeToString(sum[:8])
+		}
 		// unmeasured items keep their revision, and the delta stays out since it moves every lab run
 		if tier := itemResourceTier(it); tier != "" {
 			line += "\x1ftier:" + tier

@@ -21,7 +21,7 @@ const creatorPageSize = 12
 // whole, so they are only listed when asked for.
 const creatorParts = "parts"
 
-// creatorGroup is one kind of thing a creator made: desktop items or apps.
+// creatorGroup is one kind of submission on a contributor's profile.
 type creatorGroup struct {
 	id, title string
 	items     []desktopcatalog.Entry
@@ -32,11 +32,21 @@ func (g creatorGroup) size() int { return len(g.items) + len(g.apps) }
 
 func (a *App) creatorGroups(p creatorProfile) []creatorGroup {
 	var out []creatorGroup
-	whole := arrange(p.desktop, "", orderNewest)
+	var own, ports []desktopcatalog.Entry
+	for _, e := range arrange(p.desktop, "", orderNewest) {
+		if e.Release.Origin == "upstream" && !strings.EqualFold(e.Release.Author, p.name) {
+			ports = append(ports, e)
+		} else {
+			own = append(own, e)
+		}
+	}
 	for _, c := range desktopcatalog.Categories {
-		if items := desktopcatalog.Filter(whole, c.ID, ""); len(items) > 0 {
+		if items := desktopcatalog.Filter(own, c.ID, ""); len(items) > 0 {
 			out = append(out, creatorGroup{id: c.ID, title: c.Label, items: items})
 		}
+	}
+	if len(ports) > 0 {
+		out = append(out, creatorGroup{id: "ports", title: "Ports", items: ports})
 	}
 	if len(p.apps) > 0 {
 		out = append(out, creatorGroup{id: "apps", title: "Apps", apps: p.apps})
@@ -91,7 +101,7 @@ func (a *App) creatorDetail(gtx layout.Context, profiles []creatorProfile) []lay
 	rows := []layout.Widget{func(gtx layout.Context) layout.Dimensions { return a.creatorHead(gtx, p, groups, chosen, choose) }}
 	if len(groups) == 0 {
 		return append(rows, func(gtx layout.Context) layout.Dimensions {
-			return a.empty(gtx, "Nothing to show", "What they made comes from a source that is turned off in Settings.")
+			return a.empty(gtx, "Nothing to show", "Their submissions come from a source that is turned off in Settings.")
 		})
 	}
 	cols := tileColumns(gtx)
@@ -145,7 +155,7 @@ func (a *App) creatorDetail(gtx layout.Context, profiles []creatorProfile) []lay
 	return rows
 }
 
-// creatorHead is who the creator is and a tab for each kind of thing they made.
+// creatorHead is who the contributor is and a tab for each kind of submission.
 func (a *App) creatorHead(gtx layout.Context, p creatorProfile, groups []creatorGroup, chosen int, choose func(int)) layout.Dimensions {
 	github := a.desktopPlaque("creator-github-head:" + creatorKey(p.name))
 	if github.Clicked(gtx) {
