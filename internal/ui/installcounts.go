@@ -20,6 +20,7 @@ type installCountState struct {
 	enabled bool
 	totals  map[string]int64
 	next    time.Time
+	checkAt time.Time
 	cancel  context.CancelFunc
 	pending <-chan map[string]int64
 }
@@ -51,7 +52,17 @@ func (s *installCountState) receive() {
 // Run after input so turning sharing off cancels a report due on this frame.
 func (a *App) pollInstallCounts(gtx layout.Context) {
 	s := &a.counts
-	if !s.enabled || a.win == nil || previewBuild() || s.pending != nil {
+	if a.win == nil || previewBuild() {
+		return
+	}
+	// Desktop Settings can change the same preference while this window is open.
+	if !gtx.Now.Before(s.checkAt) {
+		s.checkAt = gtx.Now.Add(3 * time.Second)
+		if installcounts.Enabled() != s.enabled {
+			a.loadInstallCounts()
+		}
+	}
+	if !s.enabled || s.pending != nil {
 		return
 	}
 	if !gtx.Now.Before(s.next) {
@@ -127,7 +138,7 @@ func (a *App) settingsPrivacy(gtx layout.Context, th *theme.Theme, index, total 
 		func(gtx layout.Context) layout.Dimensions {
 			spec := switchSpec{
 				title:  "Share install counts",
-				detail: "For new Store and CLI installs, Ryostore waits 1–6 hours before sending Ryoku the item ID and a random one-use code. No account is needed. Turning this off deletes pending reports and the local log.",
+				detail: "Across Ryoku Settings, Store and CLI, only new installs count. After 1–6 hours Ryostore sends Ryoku the item ID and a random one-use code. No account needed. Turning this off deletes pending reports and the local log.",
 				on:     a.counts.enabled,
 				first:  true,
 			}

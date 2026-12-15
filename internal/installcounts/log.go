@@ -39,6 +39,9 @@ type entry struct {
 }
 
 func validItem(item string) bool {
+	if Product(item) {
+		return true
+	}
 	match := itemPattern.FindStringSubmatch(item)
 	return match != nil && len(match[2]) <= 128
 }

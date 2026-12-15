@@ -134,6 +134,11 @@ func (a *App) appMaker(gtx layout.Context, item model.Application) layout.Dimens
 
 func (a *App) appFacts(item model.Application, selected int) []kit.Fact {
 	facts := []kit.Fact{{Label: "Category", Value: a.appCategoryLabel(item)}}
+	if name, ok := strings.CutPrefix(item.ID, "ryoku:"); ok && item.Ecosystem != nil && a.counts.enabled {
+		if n := a.counts.totals["apps/"+name]; n >= 5 {
+			facts = append(facts, kit.Fact{Label: "Reported installs", Value: formatCount(int(n-n%5)) + "+"})
+		}
+	}
 	if variants := item.Variants[a.selected]; selected >= 0 && selected < len(variants) {
 		v := variants[selected]
 		if v.Version != "" {

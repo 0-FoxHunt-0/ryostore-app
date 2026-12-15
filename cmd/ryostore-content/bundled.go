@@ -16,6 +16,9 @@ import (
 var standaloneContent bool
 
 func runBundledContent(args []string) error {
+	if len(args) > 0 && args[0] == "telemetry" {
+		return telemetry(args[1:])
+	}
 	if len(args) > 0 && args[0] == "record-install" {
 		return recordInstallCount(args[1:])
 	}

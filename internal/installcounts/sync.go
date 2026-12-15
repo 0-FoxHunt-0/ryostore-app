@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const endpoint = "https://ryoku.dev/api/ryostore/counts"
+const endpoint = "https://ryoku.dev/api/telemetry"
 const totalsLimit = 256 << 10
 
 var client = &http.Client{
@@ -75,7 +75,7 @@ func parseTotals(data []byte) (map[string]int64, error) {
 		return nil, errors.New("invalid install totals")
 	}
 	for key, n := range totals {
-		if !validItem(key) || n < 5 || n%5 != 0 {
+		if !validTotal(key) || n < 5 || n%5 != 0 {
 			return nil, errors.New("invalid install total")
 		}
 	}
@@ -96,6 +96,9 @@ func Available() map[string]int64 {
 }
 
 func request(ctx context.Context, method string, body []byte) (*http.Response, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -103,9 +106,6 @@ func request(ctx context.Context, method string, body []byte) (*http.Response, e
 	req.Header.Set("User-Agent", "Ryostore")
 	if method == http.MethodPost {
 		req.Header.Set("Content-Type", "application/json")
-	}
-	if !Enabled() {
-		return nil, context.Canceled
 	}
 	return client.Do(req)
 }
@@ -136,6 +136,9 @@ func deliver(ctx context.Context, now time.Time) error {
 	body, err := json.Marshal(next)
 	if err != nil {
 		return err
+	}
+	if !Enabled() {
+		return context.Canceled
 	}
 	resp, err := request(ctx, http.MethodPost, body)
 	if err != nil {
@@ -172,6 +175,9 @@ func refresh(ctx context.Context, previous map[string]int64) (map[string]int64, 
 	path := file("totals.json")
 	if info, err := os.Stat(path); err == nil && previous != nil && time.Since(info.ModTime()) < 12*time.Hour {
 		return previous, nil
+	}
+	if !Enabled() {
+		return nil, context.Canceled
 	}
 	resp, err := request(ctx, http.MethodGet, nil)
 	if err != nil {
@@ -217,6 +223,9 @@ func Sync(ctx context.Context) (map[string]int64, error) {
 		consent.Unlock()
 	}()
 	postErr := deliver(ctx, time.Now().UTC())
+	if ctx.Err() != nil || !Enabled() {
+		return nil, context.Canceled
+	}
 	totals, getErr := refresh(ctx, Available())
 	if ctx.Err() != nil || !Enabled() {
 		return nil, context.Canceled
