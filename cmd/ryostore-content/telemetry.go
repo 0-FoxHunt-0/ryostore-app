@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,7 +65,7 @@ func saveFailure(app, reason string) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), latestPath())
+	return changeLatest(func() error { return os.Rename(f.Name(), latestPath()) })
 }
 
 func offerSummary(app, reason string) error {
@@ -83,18 +84,79 @@ func offerSummary(app, reason string) error {
 	return nil
 }
 
-func readFailure() (string, string, bool) {
-	info, err := os.Lstat(latestPath())
+// Serialize only the rename or removal. Another crash can still be saved
+// while the user is reading a report or waiting for the network.
+func changeLatest(change func() error) error {
+	dir, err := os.Open(storeStateDir())
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	if err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	return change()
+}
+
+type failureReview struct {
+	file        *os.File
+	app, reason string
+}
+
+func (r *failureReview) remove() {
+	_ = changeLatest(func() error {
+		original, err := r.file.Stat()
+		if err != nil {
+			return err
+		}
+		current, err := os.Lstat(latestPath())
+		if err != nil || !os.SameFile(original, current) {
+			return err
+		}
+		return os.Remove(latestPath())
+	})
+}
+
+// The notification and Settings may open the same report at once. Keep
+// the original file locked through approval, submission and cleanup.
+func openReview() (*failureReview, error) {
+	if !filepath.IsAbs(latestPath()) || os.Getenv("RYOSTORE_APP_PREVIEW") == "1" {
+		return nil, os.ErrInvalid
+	}
+	f, err := os.OpenFile(latestPath(), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	ready := false
+	defer func() {
+		if !ready {
+			f.Close()
+		}
+	}()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 64 || info.Mode().Perm()&0077 != 0 {
-		return "", "", false
+		return nil, os.ErrInvalid
 	}
+	current, err := os.Lstat(latestPath())
+	if err != nil || !os.SameFile(info, current) {
+		return nil, os.ErrNotExist
+	}
+	r := &failureReview{file: f}
 	if time.Since(info.ModTime()) > 24*time.Hour {
-		_ = os.Remove(latestPath())
-		return "", "", false
+		r.remove()
+		return nil, os.ErrNotExist
 	}
-	raw, err := os.ReadFile(latestPath())
+	raw, err := io.ReadAll(io.LimitReader(f, 65))
 	app, reason, ok := strings.Cut(string(raw), "/")
-	return app, reason, err == nil && ok && installcounts.Failure(app, reason)
+	if err != nil || !ok || !installcounts.Failure(app, reason) {
+		return nil, os.ErrInvalid
+	}
+	r.app, r.reason = app, reason
+	ready = true
+	return r, nil
 }
 
 const (
@@ -118,10 +180,15 @@ func summaryText(body string) string {
 }
 
 func reviewLatest() error {
-	app, reason, ok := readFailure()
-	if !ok {
+	review, err := openReview()
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return nil
+	}
+	if err != nil {
 		return exec.Command("zenity", "--info", "--no-markup", "--title=Ryoku diagnostics", "--text=No recent Ryoku failure to review. Nothing has been shared.").Run()
 	}
+	defer review.file.Close()
+	app, reason := review.app, review.reason
 	var issue bool
 	sent, err := installcounts.ReviewFailure(context.Background(), app, reason, func(body string) bool {
 		// Only the affirmative button of a trusted, local dialog can send.
@@ -149,9 +216,7 @@ func reviewLatest() error {
 		return err
 	}
 	if sent {
-		if current, kind, valid := readFailure(); valid && current == app && kind == reason {
-			_ = os.Remove(latestPath())
-		}
+		review.remove()
 		_ = exec.Command("notify-send", "Ryoku", "Summary shared. No GitHub issue was opened.").Run()
 	}
 	return nil
