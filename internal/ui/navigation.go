@@ -527,7 +527,11 @@ func (a *App) navigationMotion(gtx layout.Context, content layout.Widget) layout
 		return content(gtx)
 	}
 	opVal := anim.EaseOutCubic(max(0, min(1, fade)))
-	shift := float32(gtx.Dp(12)) * (1 - anim.EaseOutCubic(max(0, min(1, slide))))
+	glide := anim.EaseOutCubic(max(0, min(1, slide)))
+	if !engraved() {
+		glide = ease(max(0, min(1, slide)))
+	}
+	shift := float32(gtx.Dp(12)) * (1 - glide)
 	defer paint.PushOpacity(gtx.Ops, opVal).Pop()
 	defer op.Offset(image.Pt(int(shift), 0)).Push(gtx.Ops).Pop()
 	gtx.Execute(op.InvalidateCmd{})
