@@ -20,6 +20,11 @@ jobs:
           done
           nix eval --raw .#checks.x86_64-linux.package-layout.drvPath
           nix eval --raw .#checks.x86_64-linux.optional-app-layout.drvPath
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - name: Test opt-in install counts with in-memory SQLite
+        run: node --test counts/worker.test.mjs
       - name: Test Go code
         run: nix develop -c go test ./...
       - name: Vet Go code

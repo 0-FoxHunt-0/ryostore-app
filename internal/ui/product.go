@@ -445,6 +445,9 @@ func (a *App) desktopFacts(e desktopcatalog.Entry) []kit.Fact {
 	if part, ok := e.Release.Parts[choose(e.Part == "", "desktop", e.Part)]; ok && part.Bytes > 0 {
 		facts = append(facts, kit.Fact{Label: "Size", Value: megabytes(part.Bytes)})
 	}
+	if n := a.reportedInstalls(e); n != "" {
+		facts = append(facts, kit.Fact{Label: "Reported installs", Value: n})
+	}
 	if at := acceptedAt(e.CreditID()); !at.IsZero() {
 		facts = append(facts, kit.Fact{Label: "In the store since", Value: at.Format("2 January 2006")})
 	}

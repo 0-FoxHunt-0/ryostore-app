@@ -41,16 +41,19 @@ const (
 	rowMethod
 	rowUpdates
 	rowCheck
+	rowSharing
+	rowInstallLog
 	settingsRowCount
 )
 
 // settingsPage holds the controls of the Settings page. Every control takes its
 // value from the application's state on each frame and writes it back the
 // moment it is changed, so nothing waits for a Save; each change says so on a
-// placard that offers Undo.
+// placard that offers Undo for reversible changes.
 type settingsPage struct {
 	rows                               [settingsRowCount]kit.SettingRow
-	motion, updates                    kit.Toggle
+	motion, updates, sharing           kit.Toggle
+	viewLog                            kit.Plaque
 	customisations, apps, nix, flatpak kit.Toggle
 	method                             kit.Segmented
 	openStyle, setup, check, nixCopy   kit.Plaque
@@ -181,6 +184,8 @@ func (a *App) settingsView(gtx layout.Context) layout.Dimensions {
 		})
 	}
 	parts = append(parts, func(gtx layout.Context, index, total int) layout.Dimensions {
+		return a.settingsPrivacy(gtx, th, index, total)
+	}, func(gtx layout.Context, index, total int) layout.Dimensions {
 		return a.settingsUpdates(gtx, th, index, total, updatesAvailable)
 	})
 	sections := []layout.Widget{a.settingsHead}
@@ -215,7 +220,7 @@ func (a *App) settingsHead(gtx layout.Context) layout.Dimensions {
 		layout.Rigid(kit.Text(th, th.T.Sentence, th.R.Fg, "Settings")),
 		layout.Rigid(layout.Spacer{Height: th.Sp.S3}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "How Ryostore looks and where it finds software. Changes apply as you make them, and each one can be undone.")
+			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "How Ryostore looks and where it finds software. Changes apply as you make them.")
 		}),
 		layout.Rigid(layout.Spacer{Height: th.Sp.S5}.Layout),
 	)
@@ -476,7 +481,7 @@ func (a *App) settingsInstalling(gtx layout.Context, th *theme.Theme, index, tot
 	})
 }
 
-// -- 04 Updates --
+// -- Updates --
 
 // pollUpdates collects the result of an update check and keeps the status
 // message fresh while the page is open. It reports whether updates exist at all

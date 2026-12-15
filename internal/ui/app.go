@@ -72,6 +72,7 @@ type catalogResult struct {
 
 type App struct {
 	settings      settingsPage
+	counts        installCountState
 	pendingLook   atomic.Pointer[lithicpalette.Desktop]
 	updateBusy    bool
 	updateDone    chan error
@@ -403,6 +404,7 @@ func Run() error {
 }
 
 func (a *App) loop() error {
+	defer a.counts.stop()
 	var ops op.Ops
 	for {
 		switch e := a.win.Event().(type) {
@@ -420,6 +422,7 @@ func (a *App) loop() error {
 }
 
 func (a *App) consumeAsync() {
+	a.counts.receive()
 	select {
 	case entries := <-a.desktopRefresh:
 		a.desktopRefresh = nil
@@ -625,6 +628,7 @@ func (a *App) layout(gtx layout.Context) layout.Dimensions {
 	}(gtx)
 	a.noticeLayer(gtx)
 	a.questionLayer(gtx)
+	a.pollInstallCounts(gtx)
 	return dims
 }
 
@@ -964,6 +968,7 @@ func (a *App) mergeCatalog(apps []model.Application) {
 }
 
 func (a *App) startCatalogRefresh() {
+	a.loadInstallCounts()
 	if a.softwareStarted == nil {
 		a.softwareStarted = map[model.ProviderKind]bool{}
 	}

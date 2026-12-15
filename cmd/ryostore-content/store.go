@@ -31,7 +31,7 @@ func runStoreContent(ctx context.Context, out io.Writer, args []string) error {
 		return err
 	}
 	if args[0] == "install-store" {
-		return installRequestedProduct(ctx, cache, "subshells", entries, args[1:])
+		return countRequestedInstall(ctx, cache, "subshells", entries, args[1:], false)
 	}
 	rices, _, err := loadProductRegistry(ctx, cache, "rices", true)
 	if err != nil && !productRegistryAbsent(err) {
@@ -41,7 +41,7 @@ func runStoreContent(ctx context.Context, out io.Writer, args []string) error {
 		if err := keepOwnRice(args[1]); err != nil {
 			return err
 		}
-		return installRequestedProduct(ctx, cache, "rices", rices, args[1:])
+		return countRequestedInstall(ctx, cache, "rices", rices, args[1:], false)
 	}
 	data, _, err := cache.Fetch(ctx, "subshells/registry.json", false)
 	if err != nil {

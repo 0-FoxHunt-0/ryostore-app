@@ -107,7 +107,16 @@ func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 						pointer.CursorPointer.Add(gtx.Ops)
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								return a.cardPicture(gtx, e, image.Pt(gtx.Constraints.Max.X, gtx.Constraints.Max.X*9/16))
+								dims := a.cardPicture(gtx, e, image.Pt(gtx.Constraints.Max.X, gtx.Constraints.Max.X*9/16))
+								if n := a.reportedInstalls(e); n != "" {
+									gtx.Constraints = layout.Exact(dims.Size)
+									layout.NE.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+										return layout.UniformInset(sharedTheme.Sp.S2).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+											return statusBadge(gtx, a.theme, n+" reported installs", colors.bright, colors.surface)
+										})
+									})
+								}
+								return dims
 							}),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								return layout.Inset{Top: 12, Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

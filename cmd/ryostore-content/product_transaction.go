@@ -446,6 +446,12 @@ func installProductTransaction(ctx context.Context, cache *Cache, category strin
 		return beginProductRollback(journal, err)
 	}
 	_ = cleanupCommittedProductJournal(journal)
+	if fresh, ok := ctx.Value(installCountKey{category, entry.ID}).(*bool); ok && !hadReceipt && !hadDestination &&
+		!allowPaused && local == nil && source == "" &&
+		(len(parts.add) == 0 || (len(parts.add) == 1 && parts.add[0] == partDesktop)) &&
+		(category != "subshells" || !receiptExists("", "barstyles", entry.ID)) {
+		*fresh = true
+	}
 	if err := refreshInstalledFonts(receipt); err != nil {
 		fmt.Fprintf(os.Stderr, "ryostore: %s: its fonts were not updated: %v\n", label, err)
 	}

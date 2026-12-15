@@ -16,6 +16,9 @@ import (
 var standaloneContent bool
 
 func runBundledContent(args []string) error {
+	if len(args) > 0 && args[0] == "record-install" {
+		return recordInstallCount(args[1:])
+	}
 	previous := standaloneContent
 	standaloneContent = true
 	defer func() { standaloneContent = previous }()
@@ -139,7 +142,7 @@ func runBundledContent(args []string) error {
 	if (args[0] != "install" && args[0] != "install-fastfetch" && args[0] != "install-lockscreen") || len(args) < 5 {
 		return fmt.Errorf("invalid installation request")
 	}
-	return installRequestedProduct(ctx, cache, category, entries, args[2:])
+	return countRequestedInstall(ctx, cache, category, entries, args[2:], true)
 }
 
 func installRequestedProduct(ctx context.Context, cache *Cache, category string, entries []ProductEntry, request []string) error {
