@@ -311,6 +311,8 @@ func (a *App) navRow(gtx layout.Context, click *kit.Click, row navRowSpec) layou
 		if row.selected && !row.marked {
 			drawNavMark(gtx, bounds)
 		}
+		// the layer and ripple take the row's own ink, the indicator's when chosen
+		plane.Ink = ink
 		plane.Wash(gtx, th, click, bounds, spec.Corner.Nav, false)
 		ring := gtx.Dp(unit.Dp(spec.Size.FocusRingGap + spec.Size.FocusRingWidth))
 		plane.Ring(gtx, th, click, bounds.Inset(ring), spec.Corner.Nav)
