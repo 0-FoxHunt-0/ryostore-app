@@ -20,6 +20,8 @@ jobs:
           done
           nix eval --raw .#checks.x86_64-linux.package-layout.drvPath
           nix eval --raw .#checks.x86_64-linux.optional-app-layout.drvPath
+      - name: Verify the Go vendor hash
+        run: nix develop -c bash scripts/test-nix-vendor.sh
       - name: Test Go code
         run: nix develop -c go test ./...
       - name: Vet Go code
