@@ -206,3 +206,30 @@ func TestAnUnstableReleaseAlwaysAsks(t *testing.T) {
 	}
 	a.settle(t, a.jobs[0])
 }
+
+// New community items reach catalogue unstable first, so on a stable machine
+// they are the unstable-only items: the trust warning must still show.
+func TestAnUnstableCommunityItemKeepsTheTrustWarning(t *testing.T) {
+	a := treeFixture(t)
+	w := newStoreWindow(a, image.Pt(1280, 820))
+	for i := range a.desktopEntries {
+		if a.desktopEntries[i].Release.ID == "caelestia" {
+			a.desktopEntries[i].Release.Unstable = true
+		}
+	}
+	caelestia := wholeEntry(t, a, "caelestia")
+	if a.teamItem(caelestia) || a.cardAction(caelestia) != cardGet {
+		t.Fatal("caelestia is not a new community item")
+	}
+	a.getDesktop(caelestia)
+	w.frames()
+	said := w.labels()
+	if !a.asking.Dialog.Open || len(a.jobs) != 0 || !strings.Contains(said, "has not been marked stable yet") || !strings.Contains(said, "This is a community submission.") {
+		t.Fatalf("asked %v, %d jobs: %s", a.asking.Dialog.Open, len(a.jobs), said)
+	}
+	w.click(t, "Install")
+	if len(a.jobs) != 1 || a.jobs[0].entry.Release.ID != "caelestia" {
+		t.Fatalf("agreeing started %d jobs", len(a.jobs))
+	}
+	a.settle(t, a.jobs[0])
+}
