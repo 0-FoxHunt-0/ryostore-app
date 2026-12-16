@@ -228,13 +228,17 @@ func newCatalogRequest(ctx context.Context, base, rel string) (*http.Request, st
 }
 
 func getFrom(ctx context.Context, client *http.Client, base, rel string) ([]byte, error) {
+	return getFromLimit(ctx, client, base, rel, maxBody)
+}
+
+func getFromLimit(ctx context.Context, client *http.Client, base, rel string, limit int) ([]byte, error) {
 	if root, ok := localBase(base); ok {
 		data, err := contentfs.ReadFile(root, rel)
 		if err != nil {
 			return nil, err
 		}
-		if len(data) > maxBody {
-			return nil, fmt.Errorf("%s: response exceeds %d bytes", rel, maxBody)
+		if len(data) > limit {
+			return nil, fmt.Errorf("%s: response exceeds %d bytes", rel, limit)
 		}
 		return data, nil
 	}
@@ -250,12 +254,12 @@ func getFrom(ctx context.Context, client *http.Client, base, rel string) ([]byte
 	if resp.StatusCode != http.StatusOK {
 		return nil, &HTTPStatusError{URL: url, Status: resp.StatusCode}
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(b) > maxBody {
-		return nil, fmt.Errorf("%s: response exceeds %d bytes", url, maxBody)
+	if len(b) > limit {
+		return nil, fmt.Errorf("%s: response exceeds %d bytes", url, limit)
 	}
 	return b, nil
 }

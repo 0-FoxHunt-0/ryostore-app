@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -304,9 +305,15 @@ func TestStoreWithoutTracksReadsTheRegistry(t *testing.T) {
 			f := newShellFixture(t)
 			entry := f.addCatalogueItem("subshells", "example", testShellManifest(), defaultShellFiles(), nil)
 			raw := serveCatalogue(t, f, tracks)
+			var said bytes.Buffer
+			tracksLog = &said
+			t.Cleanup(func() { tracksLog = os.Stderr })
 			reply, out := storeRegistry(t)
 			if reply.Base != storeorigin.Base || len(reply.Registry.Subshells) != 1 || bytes.Contains(out, []byte("Pins")) {
 				t.Fatalf("listed %s", out)
+			}
+			if (tracks == nil) != (said.Len() == 0) {
+				t.Errorf("reported %q", said.String())
 			}
 			if err := runBundledContent([]string{"install-store", entry.ID, entry.Version, entry.ManifestSHA256}); err != nil {
 				t.Fatal(err)
@@ -331,5 +338,26 @@ func TestCustomCatalogueIgnoresTracks(t *testing.T) {
 	}
 	if len(raw.asked) != 0 {
 		t.Fatalf("asked %v", raw.asked)
+	}
+}
+
+// tracks.json holds two full rows per item, so it outgrows registry.json's
+// 4 MiB cap long before the catalogue does. A bigger file must still pin.
+func TestLargeTracksStillPin(t *testing.T) {
+	f := newShellFixture(t)
+	entry := f.addCatalogueItem("subshells", "example", testShellManifest(), defaultShellFiles(), nil)
+	var file map[string]any
+	if err := json.Unmarshal(tracksJSON(t, 2, map[string]any{"id": "example", "stable": trackRow(t, stableCommit, entry)}), &file); err != nil {
+		t.Fatal(err)
+	}
+	file["padding"] = strings.Repeat("x", maxBody+1)
+	tracks, err := json.Marshal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serveCatalogue(t, f, tracks)
+	reply, _ := storeRegistry(t)
+	if pinned, _ := storeorigin.PinnedBase(stableCommit); reply.Pins["subshells/example"].Base != pinned {
+		t.Fatalf("pins %+v", reply.Pins)
 	}
 }

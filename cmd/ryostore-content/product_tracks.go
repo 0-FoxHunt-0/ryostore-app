@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"path"
 
 	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
@@ -146,6 +149,13 @@ func applyTracks(cache *Cache, tracked map[string][]trackedEntry) (map[string]st
 // tracksBase is where tracks.json lives; a variable so tests serve it.
 var tracksBase = storeorigin.Base
 
+// tracksMaxBody is larger than maxBody because tracks.json carries two full
+// rows per item. tracksLog is where an ignored tracks.json is reported, so a
+// fallback to registry.json is never silent.
+const tracksMaxBody = 32 << 20
+
+var tracksLog io.Writer = os.Stderr
+
 // useOfficialTracks switches the cache to main's tracks.json. It changes
 // nothing, and returns nil, when a custom catalogue is chosen or tracks.json
 // is missing or unreadable: the registries are then read exactly as before.
@@ -153,25 +163,34 @@ func useOfficialTracks(ctx context.Context, cache *Cache) map[string]storePin {
 	if catalogBaseOverride() != "" || configuredCatalogBase() != "" {
 		return nil
 	}
-	raw, err := getFrom(ctx, &http.Client{Timeout: cacheTimeout}, tracksBase, "tracks.json")
-	if err != nil {
+	var status *HTTPStatusError
+	raw, err := getFromLimit(ctx, &http.Client{Timeout: cacheTimeout}, tracksBase, "tracks.json", tracksMaxBody)
+	if errors.As(err, &status) && status.Status == http.StatusNotFound {
 		return nil
+	}
+	shown, err := readTracks(cache, raw, err)
+	if err != nil {
+		fmt.Fprintln(tracksLog, "ryostore: catalogue tracks.json ignored:", err)
+		return nil
+	}
+	return shown
+}
+
+func readTracks(cache *Cache, raw []byte, err error) (map[string]storePin, error) {
+	if err != nil {
+		return nil, err
 	}
 	file, err := decodeTracks(raw)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	tracked := map[string][]trackedEntry{}
 	for category, items := range map[string][]trackedItem{"subshells": file.Subshells, "rices": file.Rices} {
 		selected, err := selectTracks(items, category, onUnstable())
 		if err != nil {
-			return nil
+			return nil, err
 		}
 		tracked[category] = selected
 	}
-	shown, err := applyTracks(cache, tracked)
-	if err != nil {
-		return nil
-	}
-	return shown
+	return applyTracks(cache, tracked)
 }
