@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/Ryoku-dev/ryostore-app/internal/catalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
@@ -18,6 +19,17 @@ func sourceFixture(t *testing.T) *App {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	a := storefrontFixture(t)
+	// The installed scan runs flatpak, which writes into the temp cache; cleanups
+	// run last-first, so this waits for it before the temp dirs go.
+	a.scanCh = make(chan scanResult, 2)
+	t.Cleanup(func() {
+		if a.scanBusy {
+			select {
+			case <-a.scanCh:
+			case <-time.After(45 * time.Second):
+			}
+		}
+	})
 	st, err := state.Open()
 	if err != nil {
 		t.Fatal(err)
