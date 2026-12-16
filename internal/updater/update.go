@@ -467,7 +467,32 @@ func ahead(ctx context.Context, base, head string) (bool, error) {
 	return result.Status == "ahead", err
 }
 
+// channelBranch is the branch this machine's Ryoku channel follows, so one
+// build can move from unstable-dev to main when the train promotes it. Empty
+// off Ryoku or on a desktop too old to answer; a variable so tests pick it.
+var channelBranch = sync.OnceValue(readChannelBranch)
+
+func readChannelBranch() string {
+	out, err := exec.Command("ryoku", "channel", "--json").Output()
+	var channel struct {
+		Channel string `json:"channel"`
+		Stable  bool   `json:"stable"`
+	}
+	if err != nil || json.Unmarshal(out, &channel) != nil || channel.Channel == "" {
+		return ""
+	}
+	if channel.Stable {
+		return "main"
+	}
+	return UnstableBranch
+}
+
+// branch is the machine's channel when it has one, else the branch the build
+// was made from.
 func (c Config) branch() string {
+	if branch := channelBranch(); branch != "" {
+		return branch
+	}
 	if c.Branch == UnstableBranch {
 		return UnstableBranch
 	}

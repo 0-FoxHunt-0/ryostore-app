@@ -24,6 +24,8 @@ jobs:
         run: nix develop -c bash scripts/test-nix-vendor.sh
       - name: Test Go code
         run: nix develop -c go test ./...
+      - name: Test update publication
+        run: bash scripts/test-publish-update.sh
       - name: Vet Go code
         run: nix develop -c go vet ./...
       - name: Test managed installer ownership and rollback
@@ -78,6 +80,9 @@ jobs:
       group: ryostore-update-publication-${{ github.ref_name }}
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: ryostore-native-update
@@ -86,19 +91,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          tag="ryostore-$GITHUB_SHA"
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/branches/$GITHUB_REF_NAME" --jq .commit.sha)
-          [[ $latest == "$GITHUB_SHA" ]] || exit 0
-          if gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/release-status" 2>/dev/null; then
-            [[ $(<"$RUNNER_TEMP/release-status") == true ]] || exit 0
-            gh release upload "$tag" "$RUNNER_TEMP/ryostore-linux-amd64.tar.gz" --clobber
-          else
-            gh release create "$tag" "$RUNNER_TEMP/ryostore-linux-amd64.tar.gz" --draft --target "$GITHUB_SHA" --title "Ryostore ${GITHUB_SHA:0:8}" --notes "Tested automatic update from $GITHUB_REF_NAME."
-          fi
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/branches/$GITHUB_REF_NAME" --jq .commit.sha)
-          [[ $latest == "$GITHUB_SHA" ]] || exit 0
-          flags=(--latest)
-          [[ $GITHUB_REF_NAME == main ]] || flags=(--prerelease --latest=false)
-          gh release edit "$tag" --draft=false "${flags[@]}"
+        run: scripts/publish-update.sh "$RUNNER_TEMP/ryostore-linux-amd64.tar.gz"
