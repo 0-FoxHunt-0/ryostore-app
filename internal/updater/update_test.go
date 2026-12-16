@@ -453,6 +453,8 @@ func TestNewestFollowsTheBranch(t *testing.T) {
 			fmt.Fprintf(w, `[{"tag_name":"ryostore-%s","draft":true,"prerelease":true},{"tag_name":"ryostore-%s"},{"tag_name":"ryostore-%s","prerelease":true}]`, nextRev, oldRev, newRev)
 		case "/releases/latest":
 			fmt.Fprintf(w, `{"tag_name":"ryostore-%s"}`, oldRev)
+		case "/compare/" + newRev + "..." + oldRev:
+			fmt.Fprint(w, `{"status":"behind"}`)
 		}
 	}))
 	defer server.Close()
@@ -463,5 +465,37 @@ func TestNewestFollowsTheBranch(t *testing.T) {
 		if _, rev, err := newest(context.Background(), (Config{Branch: branch}).branch()); err != nil || rev != want {
 			t.Errorf("branch %q offers %s (%v), want %s", branch, rev, err, want)
 		}
+	}
+}
+
+// Main promotes an unstable prerelease in place. An unstable machine must
+// still take it, and must not take a main-only build listed above.
+func TestNewestOnUnstableTakesAPromotedRelease(t *testing.T) {
+	for name, tc := range map[string]struct {
+		list, relation, want string
+	}{
+		"promoted":     {`[{"tag_name":"ryostore-` + nextRev + `"},{"tag_name":"ryostore-` + newRev + `","prerelease":true}]`, "ahead", nextRev},
+		"main only":    {`[{"tag_name":"ryostore-` + nextRev + `"},{"tag_name":"ryostore-` + newRev + `","prerelease":true}]`, "diverged", newRev},
+		"all promoted": {`[{"tag_name":"ryostore-` + nextRev + `"},{"tag_name":"ryostore-` + newRev + `"}]`, "ahead", nextRev},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/releases":
+					fmt.Fprint(w, tc.list)
+				case "/compare/" + newRev + "..." + nextRev:
+					fmt.Fprintf(w, `{"status":"%s"}`, tc.relation)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			original := apiBase
+			apiBase = server.URL
+			defer func() { apiBase = original }()
+			if _, rev, err := newest(context.Background(), UnstableBranch); err != nil || rev != tc.want {
+				t.Errorf("offers %s (%v), want %s", rev, err, tc.want)
+			}
+		})
 	}
 }

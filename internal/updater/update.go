@@ -500,7 +500,9 @@ func (c Config) branch() string {
 }
 
 // newest is the release a branch published last: GitHub's latest for main, the
-// first prerelease of the list for the unstable branch.
+// first prerelease of the list for the unstable branch. Main promotes an
+// unstable prerelease in place, so a published release listed above that
+// prerelease wins when it descends from it; a main-only build does not.
 func newest(ctx context.Context, branch string) (release, string, error) {
 	var list []release
 	if branch == UnstableBranch {
@@ -514,11 +516,30 @@ func newest(ctx context.Context, branch string) (release, string, error) {
 		}
 		list = []release{latest}
 	}
+	var published []release
 	for _, r := range list {
 		rev, ok := strings.CutPrefix(r.Tag, "ryostore-")
-		if ok && shaPattern.MatchString(rev) && !r.Draft && r.Prerelease == (branch == UnstableBranch) {
-			return r, rev, nil
+		if !ok || !shaPattern.MatchString(rev) || r.Draft {
+			continue
 		}
+		if r.Prerelease != (branch == UnstableBranch) {
+			if branch == UnstableBranch {
+				published = append(published, r)
+			}
+			continue
+		}
+		for _, p := range published {
+			promoted := strings.TrimPrefix(p.Tag, "ryostore-")
+			if newer, err := ahead(ctx, rev, promoted); err != nil {
+				return release{}, "", err
+			} else if newer {
+				return p, promoted, nil
+			}
+		}
+		return r, rev, nil
+	}
+	if len(published) > 0 {
+		return published[0], strings.TrimPrefix(published[0].Tag, "ryostore-"), nil
 	}
 	return release{}, "", fmt.Errorf("No tested Ryostore update published")
 }
