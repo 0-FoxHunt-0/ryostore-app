@@ -34,7 +34,10 @@ type Part struct {
 }
 
 type Release struct {
-	StoreBase     string              `json:"-"`
+	StoreBase string `json:"-"`
+	// Unstable is a release only the unstable track has, offered to a stable
+	// machine. The Store marks it and asks before installing it.
+	Unstable      bool                `json:"-"`
 	ID            string              `json:"id"`
 	Name          string              `json:"name"`
 	Version       string              `json:"version"`

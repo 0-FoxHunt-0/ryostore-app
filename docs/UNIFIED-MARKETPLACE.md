@@ -190,6 +190,16 @@ branch and an unstable one reads `unstable-dev`, falling back to `main` for a fi
 it cannot get. When `ryoku channel --json` is missing or fails, the machine counts
 as stable.
 
+When `main` carries a `tracks.json` (schema 2), subshells and rices come from it
+instead. Each item has a stable and an unstable release, each pinned to a commit,
+and its files are read from `raw.githubusercontent.com/Ryoku-dev/ryostore/<commit>`.
+An unstable machine takes the unstable release. A stable machine takes the stable
+one, and an item only the unstable track has is shown with an Unstable badge and
+installed only after a warning. Unknown fields in `tracks.json` are ignored. When
+the file is missing, has another schema or has a bad row, the registries above are
+read as before. `registry.json` keeps its strict schema for Store apps already
+installed.
+
 The existing `RYOSTORE_REVAMPED_BASE` or `$XDG_CONFIG_HOME/ryoku/ryostore-revamped-base`
 can point at a desktop mirror or local checkout. A classic `RYOSTORE_BASE`
 override stays separate. Both official store IDs refer to the same installation

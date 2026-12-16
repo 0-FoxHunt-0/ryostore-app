@@ -203,3 +203,67 @@ func TestOfficialCreditsRefreshWithoutReplacingThePayload(t *testing.T) {
 		t.Error("expected the release and its parts")
 	}
 }
+
+// tracks.json pins a release to one commit. Its artwork, licence and install
+// come from there, and an unstable-only release is marked for the warning.
+// Releases kept from the packaged snapshot are never repointed.
+func TestPinnedReleasesUseTheirCommit(t *testing.T) {
+	extra := Release{ID: "example", Name: "New", Version: "1.0.0", Path: "subshells/example", Manifest: "manifest.json", ManifestSHA: strings.Repeat("b", 64), Preview: "preview.webp", Parts: map[string]Part{"dock/test": {Name: "Test dock"}}}
+	rice := Release{ID: "look", Name: "Look", Version: "1.0.0", Path: "rices/look", Manifest: "manifest.json", ManifestSHA: strings.Repeat("c", 64)}
+	data, err := json.Marshal(map[string]any{"schema": 1, "subshells": []Release{extra}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := mergeRegistry(data, storeorigin.Base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rices, err := ParseRices([]Release{rice})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rices[0].Release.StoreBase = storeorigin.Base
+	entries = append(entries, rices...)
+	pinned, _ := storeorigin.PinnedBase(strings.Repeat("2", 40))
+	bundledID := ""
+	for _, e := range entries {
+		if e.Release.StoreBase == "" && e.ProductCategory() == "subshells" {
+			bundledID = e.Release.ID
+			break
+		}
+	}
+	entries = applyPins(entries, storeorigin.Base, map[string]Pin{
+		"subshells/example":      {Base: pinned, Unstable: true},
+		"rices/look":             {Base: pinned},
+		"subshells/" + bundledID: {Base: pinned, Unstable: true},
+	})
+	seen := 0
+	for _, e := range entries {
+		switch {
+		case e.Release.ID == "example":
+			seen++
+			if e.Release.StoreBase != pinned || !e.Release.Unstable {
+				t.Errorf("%s: base %q, unstable %v", e.ID(), e.Release.StoreBase, e.Release.Unstable)
+			}
+			if e.Part == "" && e.ArtworkURL(e.Artwork()[0]) != pinned+"/subshells/example/preview.webp" {
+				t.Errorf("artwork from %s", e.ArtworkURL(e.Artwork()[0]))
+			}
+		case e.Category == "rice":
+			seen++
+			if e.Release.StoreBase != pinned || e.Release.Unstable {
+				t.Errorf("rice: base %q, unstable %v", e.Release.StoreBase, e.Release.Unstable)
+			}
+		case e.Release.ID == bundledID && (e.Release.StoreBase != "" || e.Release.Unstable):
+			t.Errorf("the packaged %s was repointed", bundledID)
+		}
+	}
+	if seen != 3 {
+		t.Fatalf("%d pinned entries", seen)
+	}
+	// a pin that is not an official commit is ignored
+	fresh, _ := ParseRices([]Release{rice})
+	fresh[0].Release.StoreBase = storeorigin.Base
+	if got := applyPins(fresh, storeorigin.Base, map[string]Pin{"rices/look": {Base: "https://mirror.example/x", Unstable: true}}); got[0].Release.StoreBase != storeorigin.Base || got[0].Release.Unstable {
+		t.Errorf("a mirror pin was taken: %+v", got[0].Release)
+	}
+}

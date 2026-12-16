@@ -170,3 +170,39 @@ func TestNewTeamSubmissionAndUntrustedMirror(t *testing.T) {
 		t.Fatalf("Valentines credit = %q, linked = %v, team = %v", name, linked, a.teamItem(e))
 	}
 }
+
+// A release only the unstable track has asks first on a stable machine, even
+// from the team and even as an update, and says why.
+func TestAnUnstableReleaseAlwaysAsks(t *testing.T) {
+	a := treeFixture(t)
+	w := newStoreWindow(a, image.Pt(1280, 820))
+	unstable := func(id string) desktopcatalog.Entry {
+		for i := range a.desktopEntries {
+			if a.desktopEntries[i].Release.ID == id {
+				a.desktopEntries[i].Release.Unstable = true
+			}
+		}
+		return wholeEntry(t, a, id)
+	}
+	glasspane := unstable("glasspane")
+	if !a.teamItem(glasspane) {
+		t.Fatal("glasspane is not a team item")
+	}
+	a.desktopReceipts = []desktopcatalog.Receipt{{Category: "subshells", ID: "glasspane", Name: "glasspane", Version: "0.0.1", Parts: []string{"desktop"}}}
+	if a.cardAction(glasspane) != cardUpdate {
+		t.Fatal("glasspane is not an update")
+	}
+	if got := a.desktopAction(glasspane).message; !strings.Contains(got, "unstable track") {
+		t.Errorf("the page says %q", got)
+	}
+	a.getDesktop(glasspane)
+	w.frames()
+	if !a.asking.Dialog.Open || len(a.jobs) != 0 || !strings.Contains(w.labels(), "has not been marked stable yet") {
+		t.Fatalf("asked %v, %d jobs: %s", a.asking.Dialog.Open, len(a.jobs), w.labels())
+	}
+	w.click(t, "Install")
+	if len(a.jobs) != 1 || a.jobs[0].entry.Release.ID != "glasspane" {
+		t.Fatalf("agreeing started %d jobs", len(a.jobs))
+	}
+	a.settle(t, a.jobs[0])
+}

@@ -20,6 +20,9 @@ func runStoreContent(ctx context.Context, out io.Writer, args []string) error {
 	cache := newCatalogCache()
 	fallback := cache.fallback
 	cache.fallback = ""
+	// Listing and installing resolve the same pins; the version and manifest
+	// hash the Store passes prove the files are the ones it showed.
+	pins := useOfficialTracks(ctx, cache)
 	entries, _, err := loadProductRegistry(ctx, cache, "subshells", true)
 	if err != nil && fallback != "" {
 		// Keep the registry, manifests and payloads on one source throughout
@@ -51,5 +54,6 @@ func runStoreContent(ctx context.Context, out io.Writer, args []string) error {
 		Base     string
 		Registry json.RawMessage
 		Rices    []ProductEntry
-	}{cache.base, data, rices})
+		Pins     map[string]storePin `json:",omitempty"`
+	}{cache.base, data, rices, pins})
 }

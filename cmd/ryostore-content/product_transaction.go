@@ -1201,7 +1201,8 @@ func fetchProductFileLive(ctx context.Context, cache *Cache, rel string, limit i
 }
 
 func fetchProductFileLiveProgress(ctx context.Context, cache *Cache, rel string, limit, base, total int64) ([]byte, error) {
-	if root, ok := localBase(cache.base); ok {
+	source := cache.baseFor(rel)
+	if root, ok := localBase(source); ok {
 		data, err := contentfs.ReadFile(root, rel)
 		if err != nil {
 			return nil, err
@@ -1212,16 +1213,10 @@ func fetchProductFileLiveProgress(ctx context.Context, cache *Cache, rel string,
 		reportProgress(ctx, "download", base+int64(len(data)), total)
 		return data, nil
 	}
-	url := cache.base + "/" + rel
-	separator := "?"
-	if strings.Contains(url, "?") {
-		separator = "&"
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s%s_=%d", url, separator, time.Now().UnixNano()), nil)
+	request, url, err := newCatalogRequest(ctx, source, rel)
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("Cache-Control", "no-cache")
 	response, err := cache.downloadClient().Do(request)
 	if err != nil {
 		return nil, err

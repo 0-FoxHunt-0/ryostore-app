@@ -48,6 +48,9 @@ func (a *App) desktopAction(e desktopcatalog.Entry) desktopActionState {
 		state.showRemove = desktopcatalog.CanRemove(e, a.desktopReceipts)
 		state.removeEnabled = state.showRemove && free
 	}
+	if state.verb == "install" && e.Release.Unstable {
+		state.message = "This version is still being tested on the unstable track."
+	}
 	if state.verb == "install" && e.Release.DownloadPaused {
 		state.message = e.Release.DownloadPauseReason
 	}

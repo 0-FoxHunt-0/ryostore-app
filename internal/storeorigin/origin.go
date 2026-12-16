@@ -4,6 +4,7 @@ package storeorigin
 
 import (
 	"cmp"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -17,6 +18,23 @@ const (
 	UnstableBase = repository + "/unstable-dev"
 	OldBase      = repository + "/old"
 )
+
+var commitPattern = regexp.MustCompile("^[0-9a-f]{40}$")
+
+// PinnedBase is the official catalogue frozen at one commit, where tracks.json
+// pins an item. Its files never change.
+func PinnedBase(commit string) (string, bool) {
+	if !commitPattern.MatchString(commit) {
+		return "", false
+	}
+	return repository + "/" + commit, true
+}
+
+// IsPinnedURL reports an official commit base, which needs no cache busting.
+func IsPinnedURL(raw string) bool {
+	commit, ok := strings.CutPrefix(BaseURL(raw), repository+"/")
+	return ok && commitPattern.MatchString(commit)
+}
 
 // BaseURL redirects only the former official main branch. GitHub treats
 // owner and repository names as case insensitive, but branch names are exact.
@@ -40,13 +58,17 @@ func BaseURL(raw string) string {
 		if strings.EqualFold(repo, repository) {
 			return OldBase
 		}
+	default:
+		if commitPattern.MatchString(base[i+1:]) && strings.EqualFold(repo, repository) {
+			return repository + "/" + base[i+1:]
+		}
 	}
 	return base
 }
 
 func IsOfficialURL(raw string) bool {
 	base := BaseURL(raw)
-	return base == Base || base == UnstableBase || base == OldBase
+	return base == Base || base == UnstableBase || base == OldBase || IsPinnedURL(base)
 }
 
 // ReceiptSource is empty for the canonical installation root. The two names

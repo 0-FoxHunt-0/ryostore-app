@@ -426,6 +426,9 @@ func (a *App) productMaker(gtx layout.Context, e desktopcatalog.Entry) layout.Di
 	byline := []layout.Widget{func(gtx layout.Context) layout.Dimensions {
 		return a.makerLine(gtx, "page:"+e.ID(), e, colors.bright)
 	}}
+	if e.Release.Unstable {
+		byline = append(byline, func(gtx layout.Context) layout.Dimensions { return a.unstableBadge(gtx, e) })
+	}
 	if originLabel(e) != "" {
 		byline = append(byline, func(gtx layout.Context) layout.Dimensions { return a.originBadge(gtx, e) })
 	}

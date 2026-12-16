@@ -60,6 +60,15 @@ func (a *App) originBadge(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 	return statusBadge(gtx, a.theme, text, colors.bright, fill)
 }
 
+// unstableBadge marks a release only the unstable track has.
+func (a *App) unstableBadge(gtx layout.Context, e desktopcatalog.Entry) layout.Dimensions {
+	if !e.Release.Unstable {
+		return layout.Dimensions{}
+	}
+	gtx.Constraints.Min = image.Point{}
+	return statusBadge(gtx, a.theme, "Unstable", colors.gold, blendColor(colors.surface, colors.gold, 0.16))
+}
+
 // partOf says what a part is: on its category's page where it comes from, and
 // anywhere else which kind it is.
 func (a *App) partOf(e desktopcatalog.Entry) string {
@@ -129,6 +138,12 @@ func (a *App) desktopTile(gtx layout.Context, e desktopcatalog.Entry) layout.Dim
 									return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 										layout.Flexed(1, name.Layout),
 										layout.Rigid(layout.Spacer{Width: 8}.Layout),
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+											if !e.Release.Unstable {
+												return layout.Dimensions{}
+											}
+											return layout.Inset{Right: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.unstableBadge(gtx, e) })
+										}),
 										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 											return a.originBadge(gtx, e)
 										}),

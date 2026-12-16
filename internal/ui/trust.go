@@ -136,8 +136,19 @@ func (a *App) questionLayer(gtx layout.Context) {
 
 // getDesktop is every Get, Install and Update button. An item by someone
 // outside the team is only installed after a warning; an update of one was
-// already agreed to.
+// already agreed to. A release only the unstable track has always asks, even
+// from the team and even as an update.
 func (a *App) getDesktop(e desktopcatalog.Entry) {
+	if e.Release.Unstable {
+		a.ask(question{
+			title:  "Install an unstable version of " + e.Name + "?",
+			body:   e.Name + " " + e.Release.Version + " has not been marked stable yet. It is still being tested on Ryoku's unstable track and may break your desktop.",
+			action: "Install",
+			danger: true,
+			yes:    func() { a.installDesktop(e) },
+		})
+		return
+	}
 	if a.teamItem(e) || a.cardAction(e) != cardGet {
 		a.installDesktop(e)
 		return

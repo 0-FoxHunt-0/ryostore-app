@@ -82,7 +82,10 @@ func (a *App) updateAllButton(gtx layout.Context, apps []service.Installed, item
 		}
 		all := func() {
 			for _, e := range items {
-				a.installDesktop(e)
+				// an unstable release is updated on its own, after its warning
+				if !e.Release.Unstable {
+					a.installDesktop(e)
+				}
 			}
 			for i, plan := range plans {
 				a.execute(from[i].App, plan)

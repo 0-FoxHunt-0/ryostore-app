@@ -30,6 +30,7 @@ func Refresh(ctx context.Context) ([]Entry, error) {
 		Base     string
 		Registry json.RawMessage
 		Rices    []Release
+		Pins     map[string]Pin
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
@@ -49,7 +50,27 @@ func Refresh(ctx context.Context) ([]Entry, error) {
 		e.Release.StoreBase = result.Base
 		entries = append(entries, e)
 	}
-	return entries, nil
+	return applyPins(entries, result.Base, result.Pins), nil
+}
+
+// Pin is where tracks.json put one item: the commit its files and artwork
+// come from, and whether only the unstable track has it.
+type Pin struct {
+	Base     string
+	Unstable bool
+}
+
+// applyPins points each release taken from the catalogue at its pinned
+// commit. Releases kept from the packaged snapshot stay as they are.
+func applyPins(entries []Entry, base string, pins map[string]Pin) []Entry {
+	for i := range entries {
+		r := &entries[i].Release
+		pin, ok := pins[entries[i].ProductCategory()+"/"+r.ID]
+		if ok && r.StoreBase == base && storeorigin.IsPinnedURL(pin.Base) {
+			r.StoreBase, r.Unstable = pin.Base, pin.Unstable
+		}
+	}
+	return entries
 }
 
 func mergeRegistry(raw []byte, base string) ([]Entry, error) {

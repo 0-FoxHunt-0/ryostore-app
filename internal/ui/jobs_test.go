@@ -196,6 +196,28 @@ func TestUpdateAll(t *testing.T) {
 	}
 }
 
+// Update all leaves out an unstable release; it is updated on its own, after
+// its warning.
+func TestUpdateAllLeavesOutUnstableReleases(t *testing.T) {
+	a := treeFixture(t)
+	for i := range a.desktopEntries {
+		if a.desktopEntries[i].Release.ID == "glasspane" {
+			a.desktopEntries[i].Release.Unstable = true
+		}
+	}
+	old := func(id string) desktopcatalog.Receipt {
+		return desktopcatalog.Receipt{Category: "subshells", ID: id, Name: id, Version: "0.0.1", Parts: []string{"desktop"}}
+	}
+	a.desktopReceipts = []desktopcatalog.Receipt{old("glasspane"), old("caelestia")}
+	a.navigate(viewUpdates)
+	w := newStoreWindow(a, image.Pt(1280, 820))
+	w.click(t, "Update all")
+	if a.asking.Dialog.Open || len(a.jobs) != 1 || a.jobs[0].entry.Release.ID != "caelestia" {
+		t.Fatalf("asked %v, %d jobs", a.asking.Dialog.Open, len(a.jobs))
+	}
+	a.settle(t, a.jobs[0])
+}
+
 func updateOf(a *App, id string) service.Update {
 	item, _ := a.catalog.App(id)
 	return service.Update{Installed: service.Installed{App: item}}
