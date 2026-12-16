@@ -16,10 +16,12 @@ import (
 // tracksFile is tracks.json on the catalogue's main branch. Unlike
 // registry.json it may grow: unknown fields are ignored and only the schema
 // decides whether this client can read it.
+// Items and rows stay raw until picked, so one bad item, or a bad row this
+// machine does not install, cannot reject the rest of the file.
 type tracksFile struct {
-	Schema    int           `json:"schema"`
-	Subshells []trackedItem `json:"subshells"`
-	Rices     []trackedItem `json:"rices"`
+	Schema    int               `json:"schema"`
+	Subshells []json.RawMessage `json:"subshells"`
+	Rices     []json.RawMessage `json:"rices"`
 }
 
 type trackedItem struct {
@@ -29,8 +31,8 @@ type trackedItem struct {
 }
 
 type trackedRow struct {
-	Commit string     `json:"commit"`
-	Row    looseEntry `json:"row"`
+	Commit string          `json:"commit"`
+	Row    json.RawMessage `json:"row"`
 }
 
 // looseEntry decodes a registry row without the strict field checks, which
@@ -93,33 +95,53 @@ func decodeTracks(raw []byte) (tracksFile, error) {
 	return file, nil
 }
 
-// selectTracks picks one release per item. An unstable machine takes the
-// unstable release when there is one; a stable machine takes the stable one
-// and is offered an unstable-only item flagged Unstable. Any bad row rejects
-// the whole file, so the caller falls back to registry.json.
-func selectTracks(items []trackedItem, category string, unstable bool) ([]trackedEntry, error) {
+// selectTracks picks one release per item, by the rules the desktop's Store
+// engine shares (testdata/tracks/expect.json). A bad item is dropped on its
+// own, and the first valid item with an id wins over later duplicates.
+func selectTracks(items []json.RawMessage, category string, unstable bool) []trackedEntry {
 	selected := make([]trackedEntry, 0, len(items))
 	seen := map[string]bool{}
-	for _, item := range items {
-		row, warn := item.Stable, false
-		if row == nil || unstable && item.Unstable != nil {
-			row, warn = item.Unstable, !unstable
-		}
-		if row == nil {
+	for _, raw := range items {
+		t, err := selectTrack(raw, category, unstable)
+		if err != nil || seen[t.Entry.ID] {
 			continue
 		}
-		entry := row.Row.entry()
-		base, ok := storeorigin.PinnedBase(row.Commit)
-		if !ok || entry.ID != item.ID || seen[entry.ID] || entry.Path != path.Join(category, entry.ID) {
-			return nil, fmt.Errorf("tracks.json: invalid %s/%s", category, item.ID)
-		}
-		if err := validateProductEntry(category, entry); err != nil {
-			return nil, fmt.Errorf("tracks.json: %w", err)
-		}
-		seen[entry.ID] = true
-		selected = append(selected, trackedEntry{Entry: entry, Base: base, Unstable: warn})
+		seen[t.Entry.ID] = true
+		selected = append(selected, t)
 	}
-	return selected, nil
+	return selected
+}
+
+// selectTrack picks the release this machine installs. An unstable machine
+// takes the unstable release when there is one; a stable machine takes the
+// stable one and is offered an unstable-only item flagged Unstable. Only that
+// row is checked, so a broken stable row never offers the unstable one.
+func selectTrack(raw json.RawMessage, category string, unstable bool) (trackedEntry, error) {
+	var item trackedItem
+	if err := json.Unmarshal(raw, &item); err != nil {
+		return trackedEntry{}, err
+	}
+	row, warn := item.Stable, false
+	if row == nil || unstable && item.Unstable != nil {
+		row, warn = item.Unstable, !unstable
+	}
+	invalid := fmt.Errorf("tracks.json: invalid %s/%s", category, item.ID)
+	if row == nil {
+		return trackedEntry{}, invalid
+	}
+	var loose looseEntry
+	if err := json.Unmarshal(row.Row, &loose); err != nil {
+		return trackedEntry{}, invalid
+	}
+	entry := loose.entry()
+	base, ok := storeorigin.PinnedBase(row.Commit)
+	if !ok || entry.ID != item.ID || entry.Path != path.Join(category, entry.ID) {
+		return trackedEntry{}, invalid
+	}
+	if err := validateProductEntry(category, entry); err != nil {
+		return trackedEntry{}, err
+	}
+	return trackedEntry{Entry: entry, Base: base, Unstable: warn}, nil
 }
 
 // applyTracks rebuilds each category's registry.json from the selected rows
@@ -185,12 +207,8 @@ func readTracks(cache *Cache, raw []byte, err error) (map[string]storePin, error
 		return nil, err
 	}
 	tracked := map[string][]trackedEntry{}
-	for category, items := range map[string][]trackedItem{"subshells": file.Subshells, "rices": file.Rices} {
-		selected, err := selectTracks(items, category, onUnstable())
-		if err != nil {
-			return nil, err
-		}
-		tracked[category] = selected
+	for category, items := range map[string][]json.RawMessage{"subshells": file.Subshells, "rices": file.Rices} {
+		tracked[category] = selectTracks(items, category, onUnstable())
 	}
 	return applyTracks(cache, tracked)
 }

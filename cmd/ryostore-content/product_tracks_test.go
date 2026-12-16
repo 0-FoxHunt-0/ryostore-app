@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -106,9 +107,9 @@ func TestTracksIgnoreUnknownFieldsAndGateOnSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected, err := selectTracks(file.Subshells, "subshells", false)
-	if err != nil || len(selected) != 1 {
-		t.Fatalf("selected %+v, %v", selected, err)
+	selected := selectTracks(file.Subshells, "subshells", false)
+	if len(selected) != 1 {
+		t.Fatalf("selected %+v", selected)
 	}
 	got := selected[0].Entry
 	if got.ID != entry.ID || got.ManifestSHA256 != entry.ManifestSHA256 || got.Metadata == nil ||
@@ -157,9 +158,9 @@ func TestTracksChooseTheReleaseForTheMachine(t *testing.T) {
 		{false, map[string]want{"both": {"1.0.0", stableBase, false}, "fresh": {"1.0.0", unstableBase, true}, "kept": {"1.0.0", stableBase, false}}},
 		{true, map[string]want{"both": {"2.0.0", unstableBase, false}, "fresh": {"1.0.0", unstableBase, false}, "kept": {"1.0.0", stableBase, false}}},
 	} {
-		selected, err := selectTracks(file.Subshells, "subshells", tc.unstable)
-		if err != nil || len(selected) != len(tc.want) {
-			t.Fatalf("unstable %v: %d selected, %v", tc.unstable, len(selected), err)
+		selected := selectTracks(file.Subshells, "subshells", tc.unstable)
+		if len(selected) != len(tc.want) {
+			t.Fatalf("unstable %v: %d selected", tc.unstable, len(selected))
 		}
 		for _, s := range selected {
 			if w := tc.want[s.Entry.ID]; s.Entry.Version != w.version || s.Base != w.base || s.Unstable != w.warn {
@@ -167,16 +168,23 @@ func TestTracksChooseTheReleaseForTheMachine(t *testing.T) {
 			}
 		}
 	}
-	for name, item := range map[string]map[string]any{
-		"short commit": {"id": "both", "stable": trackRow(t, stableCommit[:12], both)},
-		"other id":     {"id": "other", "stable": trackRow(t, stableCommit, both)},
+	// a bad item is dropped on its own and the good one beside it still counts
+	for name, item := range map[string]any{
+		"short commit": map[string]any{"id": "both", "stable": trackRow(t, stableCommit[:12], both)},
+		"other id":     map[string]any{"id": "other", "stable": trackRow(t, stableCommit, both)},
+		"not an item":  []any{"both"},
+		"bad row":      map[string]any{"id": "both", "stable": map[string]any{"commit": stableCommit, "row": map[string]any{"id": 7}}},
 	} {
-		file, err := decodeTracks(tracksJSON(t, 2, item))
+		raw, err := json.Marshal(map[string]any{"schema": 2, "subshells": []any{item, map[string]any{"id": "kept", "stable": trackRow(t, stableCommit, kept)}}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := selectTracks(file.Subshells, "subshells", false); err == nil {
-			t.Errorf("%s accepted", name)
+		file, err := decodeTracks(raw)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if selected := selectTracks(file.Subshells, "subshells", false); len(selected) != 1 || selected[0].Entry.ID != "kept" {
+			t.Errorf("%s: selected %+v", name, selected)
 		}
 	}
 }
@@ -207,7 +215,7 @@ func (r *rawGitHub) RoundTrip(request *http.Request) (*http.Response, error) {
 func serveCatalogue(t *testing.T, f *shellFixture, tracks []byte) *rawGitHub {
 	t.Helper()
 	files := http.FileServer(http.Dir(f.catalogue))
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return serveRawGitHub(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rest, ok := strings.CutPrefix(r.URL.Path, "/Ryoku-dev/ryostore/")
 		ref, rel, _ := strings.Cut(rest, "/")
 		switch {
@@ -226,6 +234,13 @@ func serveCatalogue(t *testing.T, f *shellFixture, tracks []byte) *rawGitHub {
 			http.NotFound(w, r)
 		}
 	}))
+}
+
+// serveRawGitHub sends raw.githubusercontent.com to handler and the official
+// catalogue to the Store.
+func serveRawGitHub(t *testing.T, handler http.Handler) *rawGitHub {
+	t.Helper()
+	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	target, _ := url.Parse(server.URL)
 	raw := &rawGitHub{next: http.DefaultTransport, server: target}
@@ -239,6 +254,7 @@ func serveCatalogue(t *testing.T, f *shellFixture, tracks []byte) *rawGitHub {
 type storeReply struct {
 	Base     string
 	Registry struct{ Subshells []ProductEntry }
+	Rices    []ProductEntry
 	Pins     map[string]storePin
 }
 
@@ -327,17 +343,77 @@ func TestStoreWithoutTracksReadsTheRegistry(t *testing.T) {
 	}
 }
 
-// A custom catalogue never reads the official tracks.json.
+// A custom catalogue, chosen by env or by the config file, never reads the
+// official tracks.json.
 func TestCustomCatalogueIgnoresTracks(t *testing.T) {
-	f := newShellFixture(t)
-	entry := f.addCatalogueItem("subshells", "example", testShellManifest(), defaultShellFiles(), nil)
-	raw := serveCatalogue(t, f, tracksJSON(t, 2, map[string]any{"id": "example", "stable": trackRow(t, stableCommit, entry)}))
-	t.Setenv("RYOSTORE_REVAMPED_BASE", f.catalogue)
-	if reply, out := storeRegistry(t); reply.Base != f.catalogue || bytes.Contains(out, []byte("Pins")) {
-		t.Fatalf("listed %s", out)
+	for _, how := range []string{"env", "config file"} {
+		t.Run(how, func(t *testing.T) {
+			f := newShellFixture(t)
+			entry := f.addCatalogueItem("subshells", "example", testShellManifest(), defaultShellFiles(), nil)
+			raw := serveCatalogue(t, f, tracksJSON(t, 2, map[string]any{"id": "example", "stable": trackRow(t, stableCommit, entry)}))
+			if how == "env" {
+				t.Setenv("RYOSTORE_REVAMPED_BASE", f.catalogue)
+			} else {
+				writeShellTestFile(t, filepath.Join(configHome(), "ryoku", "ryostore-revamped-base"), f.catalogue+"\n", 0o644)
+			}
+			if reply, out := storeRegistry(t); reply.Base != f.catalogue || bytes.Contains(out, []byte("Pins")) {
+				t.Fatalf("listed %s", out)
+			}
+			if len(raw.asked) != 0 {
+				t.Fatalf("asked %v", raw.asked)
+			}
+		})
 	}
-	if len(raw.asked) != 0 {
-		t.Fatalf("asked %v", raw.asked)
+}
+
+// testdata/tracks is copied from the desktop's Store engine, with the
+// expect.json both engines are held to: per machine track, each listed
+// item's version, the commit it installs from, and whether it is flagged.
+func TestTracksParityFixture(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("testdata", "tracks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "expect.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		Version  string `json:"version"`
+		Commit   string `json:"commit"`
+		Unstable bool   `json:"unstable"`
+	}
+	var expect struct{ Stable, Unstable map[string]result }
+	if err := json.Unmarshal(raw, &expect); err != nil {
+		t.Fatal(err)
+	}
+	for track, want := range map[string]map[string]result{"stable": expect.Stable, "unstable": expect.Unstable} {
+		t.Run(track, func(t *testing.T) {
+			newShellFixture(t)
+			serveRawGitHub(t, http.StripPrefix("/Ryoku-dev/ryostore", http.FileServer(http.Dir(root))))
+			t.Setenv("RYOSTORE_REVAMPED_BASE", "")
+			previous := onUnstable
+			onUnstable = func() bool { return track == "unstable" }
+			t.Cleanup(func() { onUnstable = previous })
+			reply, out := storeRegistry(t)
+			got := map[string]result{}
+			for _, entry := range append(reply.Registry.Subshells, reply.Rices...) {
+				pin, ok := reply.Pins[entry.Path]
+				commit := path.Base(pin.Base)
+				if base, _ := storeorigin.PinnedBase(commit); !ok || base != pin.Base {
+					t.Fatalf("%s is not pinned: %s", entry.Path, out)
+				}
+				got[entry.Path] = result{Version: entry.Version, Commit: commit, Unstable: pin.Unstable}
+			}
+			if len(got) != len(want) {
+				t.Fatalf("listed %v, want %v", got, want)
+			}
+			for key, w := range want {
+				if got[key] != w {
+					t.Errorf("%s: got %+v, want %+v", key, got[key], w)
+				}
+			}
+		})
 	}
 }
 
