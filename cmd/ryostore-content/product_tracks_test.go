@@ -214,6 +214,19 @@ func (r *rawGitHub) RoundTrip(request *http.Request) (*http.Response, error) {
 // commits, and tracks (nil for none) as main's tracks.json.
 func serveCatalogue(t *testing.T, f *shellFixture, tracks []byte) *rawGitHub {
 	t.Helper()
+	return serveCatalogueWith(t, f, func(w http.ResponseWriter, r *http.Request) {
+		if tracks == nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(tracks)
+	})
+}
+
+// serveCatalogueWith is serveCatalogue with main's tracks.json answered by
+// tracks.
+func serveCatalogueWith(t *testing.T, f *shellFixture, tracks http.HandlerFunc) *rawGitHub {
+	t.Helper()
 	files := http.FileServer(http.Dir(f.catalogue))
 	return serveRawGitHub(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rest, ok := strings.CutPrefix(r.URL.Path, "/Ryoku-dev/ryostore/")
@@ -222,11 +235,7 @@ func serveCatalogue(t *testing.T, f *shellFixture, tracks []byte) *rawGitHub {
 		case !ok:
 			http.NotFound(w, r)
 		case ref == "main" && rel == "tracks.json":
-			if tracks == nil {
-				http.NotFound(w, r)
-				return
-			}
-			w.Write(tracks)
+			tracks(w, r)
 		case ref == "main" || ref == stableCommit || ref == unstableCommit:
 			r.URL.Path = "/" + rel
 			files.ServeHTTP(w, r)
@@ -310,6 +319,65 @@ func TestStoreInstallsFromThePinnedCommit(t *testing.T) {
 	}
 	if fromCommit < 3 {
 		t.Fatalf("%d requests went to the pinned commit: %v", fromCommit, raw.asked)
+	}
+}
+
+// A network failure on tracks.json reuses the last copy main served, so the
+// listing and the install after it still pin the same release. A 404 is a
+// rollback: the copy is forgotten and a later failure reads registry.json.
+func TestTracksSurviveANetworkFailureUntilA404(t *testing.T) {
+	f := newShellFixture(t)
+	entry := f.addCatalogueItem("subshells", "example", testShellManifest(), defaultShellFiles(), nil)
+	tracks := tracksJSON(t, 2, map[string]any{"id": "example", "stable": nil, "unstable": trackRow(t, unstableCommit, entry)})
+	var mu sync.Mutex
+	status := http.StatusOK
+	answer := func(code int) {
+		mu.Lock()
+		status = code
+		mu.Unlock()
+	}
+	serveCatalogueWith(t, f, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		code := status
+		mu.Unlock()
+		if code != http.StatusOK {
+			http.Error(w, "no", code)
+			return
+		}
+		w.Write(tracks)
+	})
+	var said bytes.Buffer
+	tracksLog = &said
+	t.Cleanup(func() { tracksLog = os.Stderr })
+	pinned, _ := storeorigin.PinnedBase(unstableCommit)
+	online, _ := storeRegistry(t)
+	if online.Pins["subshells/example"].Base != pinned {
+		t.Fatalf("online pins %+v", online.Pins)
+	}
+	answer(http.StatusServiceUnavailable)
+	offline, out := storeRegistry(t)
+	if offline.Pins["subshells/example"] != online.Pins["subshells/example"] || len(offline.Registry.Subshells) != 1 {
+		t.Fatalf("offline listed %s", out)
+	}
+	if err := runBundledContent([]string{"install-store", entry.ID, entry.Version, entry.ManifestSHA256}); err != nil {
+		t.Fatalf("offline install: %v", err)
+	}
+	if r, err := readReceipt("subshells", entry.ID); err != nil || r.Version != entry.Version {
+		t.Fatalf("receipt %+v, %v", r, err)
+	}
+	answer(http.StatusNotFound)
+	if reply, out := storeRegistry(t); bytes.Contains(out, []byte("Pins")) || len(reply.Registry.Subshells) != 1 {
+		t.Fatalf("after a 404 listed %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(catalogCacheDir(), "tracks.json")); !os.IsNotExist(err) {
+		t.Fatalf("the copy outlived a 404: %v", err)
+	}
+	answer(http.StatusServiceUnavailable)
+	if _, out := storeRegistry(t); bytes.Contains(out, []byte("Pins")) {
+		t.Fatalf("a forgotten copy came back: %s", out)
+	}
+	if said.Len() == 0 {
+		t.Error("the failure with no copy left was not reported")
 	}
 }
 

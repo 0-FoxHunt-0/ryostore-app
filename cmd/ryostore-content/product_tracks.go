@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 
 	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 )
@@ -181,14 +182,26 @@ var tracksLog io.Writer = os.Stderr
 // useOfficialTracks switches the cache to main's tracks.json. It changes
 // nothing, and returns nil, when a custom catalogue is chosen or tracks.json
 // is missing or unreadable: the registries are then read exactly as before.
+// Like the desktop's Store, a network failure reuses the last copy main
+// served, so a listing and the install after it pin the same release, and a
+// 404 forgets that copy because taking the file off main is a rollback.
 func useOfficialTracks(ctx context.Context, cache *Cache) map[string]storePin {
 	if catalogBaseOverride() != "" || configuredCatalogBase() != "" {
 		return nil
 	}
 	var status *HTTPStatusError
+	last := filepath.Join(cache.dir, "tracks.json")
 	raw, err := getFromLimit(ctx, &http.Client{Timeout: cacheTimeout}, tracksBase, "tracks.json", tracksMaxBody)
-	if errors.As(err, &status) && status.Status == http.StatusNotFound {
+	switch {
+	case err == nil:
+		cache.writeDisk("tracks.json", raw)
+	case errors.As(err, &status) && status.Status == http.StatusNotFound:
+		_ = os.Remove(last)
 		return nil
+	default:
+		if kept, kerr := os.ReadFile(last); kerr == nil {
+			raw, err = kept, nil
+		}
 	}
 	shown, err := readTracks(cache, raw, err)
 	if err != nil {
