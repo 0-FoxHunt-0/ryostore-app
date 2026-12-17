@@ -82,8 +82,9 @@ func (a *App) updateAllButton(gtx layout.Context, apps []service.Installed, item
 		}
 		all := func() {
 			for _, e := range items {
-				// an unstable release is updated on its own, after its warning
-				if !e.Release.Unstable {
+				// an unstable release is updated on its own, after its warning,
+				// and one whose downloads are paused would only fail
+				if !e.Release.Unstable && !e.Release.DownloadPaused {
 					a.installDesktop(e)
 				}
 			}

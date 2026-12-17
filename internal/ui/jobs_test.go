@@ -218,6 +218,28 @@ func TestUpdateAllLeavesOutUnstableReleases(t *testing.T) {
 	a.settle(t, a.jobs[0])
 }
 
+// Update all leaves out a release whose downloads are paused: it would only
+// fail. From the Update all in pull request 23 by 0-FoxHunt-0.
+func TestUpdateAllLeavesOutPausedReleases(t *testing.T) {
+	a := treeFixture(t)
+	for i := range a.desktopEntries {
+		if a.desktopEntries[i].Release.ID == "caelestia" {
+			a.desktopEntries[i].Release.DownloadPaused = true
+		}
+	}
+	old := func(id string) desktopcatalog.Receipt {
+		return desktopcatalog.Receipt{Category: "subshells", ID: id, Name: id, Version: "0.0.1", Parts: []string{"desktop"}}
+	}
+	a.desktopReceipts = []desktopcatalog.Receipt{old("glasspane"), old("caelestia")}
+	a.navigate(viewUpdates)
+	w := newStoreWindow(a, image.Pt(1280, 820))
+	w.click(t, "Update all")
+	if len(a.jobs) != 1 || a.jobs[0].entry.Release.ID != "glasspane" {
+		t.Fatalf("%d jobs", len(a.jobs))
+	}
+	a.settle(t, a.jobs[0])
+}
+
 func updateOf(a *App, id string) service.Update {
 	item, _ := a.catalog.App(id)
 	return service.Update{Installed: service.Installed{App: item}}
