@@ -14,19 +14,21 @@ import (
 )
 
 // Lithic RowList maps discrete wheel notches to SizeRowListWheelNotch (120dp)
-// and continuous trackpad deltas 1:1. Match that here so Ryostore and Settings
-// feel the same. See docs/lithic kit/rowlist.go mapRowListScroll.
+// so a wheel click moves as far as in Settings. See docs/lithic kit/rowlist.go
+// mapRowListScroll. A trackpad gets scrollTrackpadGain on top of 1:1, which
+// feels slow on a laptop.
 const (
 	scrollNotchWayland   = 150
 	scrollNotchX11       = 10
 	scrollNotchTolerance = .5
+	scrollTrackpadGain   = 1.5
 )
 
 var scrollOnX11 = os.Getenv("WAYLAND_DISPLAY") == ""
 
 // mapScrollDelta converts a Gio scroll delta into list offset pixels using the
 // Lithic notch policy. Discrete notches land at SizeRowListWheelNotch dp;
-// continuous motion (trackpad) maps 1:1 in dp.
+// continuous motion (trackpad) moves scrollTrackpadGain dp per unit.
 func mapScrollDelta(delta, pixelsPerDP float32, x11 bool) float32 {
 	notchSize := float32(scrollNotchWayland)
 	if x11 {
@@ -36,7 +38,7 @@ func mapScrollDelta(delta, pixelsPerDP float32, x11 bool) float32 {
 	if notches != 0 && float32(math.Abs(float64(delta-notches*notchSize))) <= scrollNotchTolerance {
 		return notches * float32(tokens.SizeRowListWheelNotch) * pixelsPerDP
 	}
-	return delta * pixelsPerDP
+	return delta * pixelsPerDP * scrollTrackpadGain
 }
 
 // scrollList lays out a vertical list with Lithic-aligned wheel travel. A
