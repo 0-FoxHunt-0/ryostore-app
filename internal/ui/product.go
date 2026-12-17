@@ -286,14 +286,26 @@ func (a *App) wideButton(gtx layout.Context, plaque *kit.Plaque, text string, pr
 }
 
 // jobNote is the place of the buttons while the page's item is being changed.
+// One still waiting can be taken out of the queue here.
 func (a *App) jobNote(gtx layout.Context, j *job) layout.Dimensions {
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+	children := []layout.FlexChild{
 		layout.Rigid(heading(a.theme, 16, choose(j.state == jobWaiting, "In the queue", jobWords[j.verb]), colors.bright).Layout),
 		layout.Rigid(layout.Spacer{Height: 4}.Layout),
 		layout.Rigid(label(a.theme, 13, choose(a.jobText(j) == jobWords[j.verb], "This can take a moment.", a.jobText(j)), colors.subtle).Layout),
 		layout.Rigid(layout.Spacer{Height: 12}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.jobBar(gtx, j) }),
-	)
+	}
+	if j.state == jobWaiting {
+		cancel := a.desktopPlaque("job-note:" + j.key)
+		if cancel.Clicked(gtx) {
+			a.dropJob(j)
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		children = append(children, layout.Rigid(layout.Spacer{Height: 12}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return a.wideButton(gtx, cancel, "Cancel", false, true)
+		}))
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
 // desktopBuy is what can be done with a desktop item.

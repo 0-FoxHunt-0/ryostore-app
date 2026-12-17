@@ -104,6 +104,30 @@ func TestAWaitingChangeCanBeCancelled(t *testing.T) {
 	a.settle(t, first)
 }
 
+// An item waiting in the queue can be taken out on its own page, not only in
+// Downloads. From the queue in pull request 27 by 0-FoxHunt-0.
+func TestAWaitingItemCanBeCancelledOnItsPage(t *testing.T) {
+	a := treeFixture(t)
+	first, end := heldJob("first", laneDesktop)
+	e := wholeEntry(t, a, "glasspane")
+	waiting, _ := heldJob(e.ID(), laneDesktop)
+	waiting.entry = &e
+	a.addJob(first)
+	a.addJob(waiting)
+	a.openDesktopEntry(e, time.Now())
+	w := newStoreWindow(a, image.Pt(1280, 820))
+	w.click(t, "Cancel")
+	if len(a.jobs) != 1 || a.jobs[0] != first {
+		t.Fatalf("%v", states(a))
+	}
+	w.frames()
+	if _, ok := w.find("Install"); !ok {
+		t.Error("its page does not offer to install it again")
+	}
+	end <- nil
+	a.settle(t, first)
+}
+
 func TestProgressInWords(t *testing.T) {
 	a := treeFixture(t)
 	j := &job{verb: "install", state: jobRunning, entry: &desktopcatalog.Entry{}}

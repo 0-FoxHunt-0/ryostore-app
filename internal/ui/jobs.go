@@ -134,6 +134,11 @@ func (a *App) addJob(j *job) {
 	a.redraw()
 }
 
+// dropJob takes a waiting change out of the queue.
+func (a *App) dropJob(j *job) {
+	a.jobs = slices.DeleteFunc(a.jobs, func(other *job) bool { return other == j })
+}
+
 func (a *App) startJobs() {
 	if a.jobCh == nil {
 		a.jobCh = make(chan jobResult, 16)
@@ -383,7 +388,7 @@ func (a *App) jobRow(gtx layout.Context, j *job) layout.Dimensions {
 	action, do := "", func() {}
 	switch {
 	case j.state == jobWaiting:
-		action, do = "Cancel", func() { a.jobs = slices.DeleteFunc(a.jobs, func(other *job) bool { return other == j }) }
+		action, do = "Cancel", func() { a.dropJob(j) }
 	case j.state == jobFailed:
 		action, do = "Try again", func() {
 			if j.plan != nil {
