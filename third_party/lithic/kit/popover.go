@@ -3,15 +3,17 @@ package kit
 import (
 	"image"
 
+	"gioui.org/f32"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/design"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/spatial"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 )
 
@@ -36,8 +38,11 @@ type Popover struct {
 	blockerTag  int
 	wasOpen     bool
 	visible     bool
-	enter       anim.Tween
+	fold        unfold
+	grow        growth
+	spec        *design.Spec
 	focusState  overlayFocus
+	last        lastLook
 	parent      *Popover
 }
 
@@ -128,9 +133,16 @@ func clampCoordinate(value, low, high int) int {
 func (p *Popover) dismiss(gtx layout.Context) {
 	p.Close(gtx)
 	p.wasOpen = false
-	p.enter.Duration = tokens.MotionMenuOut
-	p.enter.Ease = anim.EaseChisel
-	p.enter.Set(gtx, 0)
+	p.turn(gtx, false)
+}
+
+// turn starts the way in or out that the style asks for
+func (p *Popover) turn(gtx layout.Context, open bool) {
+	if p.spec.Look.Open == "grow" {
+		p.grow.turn(gtx, p.spec, open)
+		return
+	}
+	p.fold.turn(gtx, &p.spec.Motion, open)
 }
 
 // overlayFocus is how an open overlay and its content share keyboard focus:
@@ -190,6 +202,17 @@ func enclosingPopover(state *overlayFocus) *Popover {
 
 // Layout draws anchor in flow and content in the deferred overlay layer.
 func (p *Popover) Layout(gtx layout.Context, anchor, content layout.Widget) layout.Dimensions {
+	return p.layout(gtx, design.For(design.Lithic), anchor, content)
+}
+
+// LayoutIn is Layout opening and closing as th's style does: it unfolds from its
+// anchor's edge, or fades in while it grows from there (look.open).
+func (p *Popover) LayoutIn(gtx layout.Context, th *theme.Theme, anchor, content layout.Widget) layout.Dimensions {
+	return p.layout(gtx, th.Spec(), anchor, content)
+}
+
+func (p *Popover) layout(gtx layout.Context, spec *design.Spec, anchor, content layout.Widget) layout.Dimensions {
+	p.spec = spec
 	anchorContext := gtx
 	anchorContext.Constraints.Min.Y = 0
 	anchorDimensions := anchor(anchorContext)
@@ -211,14 +234,10 @@ func (p *Popover) Layout(gtx layout.Context, anchor, content layout.Widget) layo
 	}
 	if opening {
 		p.visible = true
-		p.enter = anim.Tween{Duration: tokens.MotionMenuIn, Ease: anim.EaseChisel}
-		p.enter.Set(gtx, 0)
-		p.enter.Set(gtx, 1)
+		p.turn(gtx, true)
 	}
 	if closing {
-		p.enter.Duration = tokens.MotionMenuOut
-		p.enter.Ease = anim.EaseChisel
-		p.enter.Set(gtx, 0)
+		p.turn(gtx, false)
 		p.restoreFocus(gtx)
 		if activePopover == p {
 			activePopover = nil
@@ -261,8 +280,18 @@ func (p *Popover) Layout(gtx layout.Context, anchor, content layout.Widget) layo
 		}
 	}
 
-	progress := p.enter.Value(gtx)
-	if !p.Open && progress <= 0 {
+	if p.Preview != StateRest && p.Open {
+		p.fold.snap(1)
+		p.grow.snap(gtx)
+	}
+	grows := spec.Look.Open == "grow"
+	moving := false
+	if grows {
+		moving = p.grow.step(gtx)
+	} else {
+		moving = p.fold.step(gtx)
+	}
+	if !p.Open && !moving {
 		p.visible = false
 		p.contentRect = image.Rectangle{}
 		return anchorDimensions
@@ -274,8 +303,8 @@ func (p *Popover) Layout(gtx layout.Context, anchor, content layout.Widget) layo
 		viewport = image.Rectangle{Max: window}
 	}
 	anchorRect := image.Rectangle{Max: anchorDimensions.Size}
-	gap := gtx.Dp(tokens.SizePopoverAnchorGap)
-	below, above := popoverRoom(viewport, anchorRect, gap, gap)
+	gap, margin := dp(gtx, spec.Size.PopoverAnchorGap), dp(gtx, tokens.SizePopoverAnchorGap)
+	below, above := popoverRoom(viewport, anchorRect, gap, margin)
 	contentContext := overlayContentContext(gtx)
 	if p.Open {
 		contentContext.Values[overlayFocusValue] = &p.focusState
@@ -283,10 +312,16 @@ func (p *Popover) Layout(gtx layout.Context, anchor, content layout.Widget) layo
 		contentContext = contentContext.Disabled()
 	}
 	contentContext.Constraints.Min = image.Point{}
-	contentContext.Constraints.Max = image.Pt(max(0, viewport.Dx()-2*gap), max(below, above))
-	contentRecord := op.Record(gtx.Ops)
-	contentDimensions := content(contentContext)
-	contentCall := contentRecord.Stop()
+	contentContext.Constraints.Max = image.Pt(max(0, viewport.Dx()-2*margin), max(below, above))
+	var contentDimensions layout.Dimensions
+	var contentCall op.CallOp
+	if spec.Look.Layer {
+		contentDimensions, contentCall = p.last.layout(contentContext, p.Open, content)
+	} else {
+		contentRecord := op.Record(gtx.Ops)
+		contentDimensions = content(contentContext)
+		contentCall = contentRecord.Stop()
+	}
 	if p.Open {
 		// Escape is read after the content, so a focused part that uses it
 		// (a Search with text, an inner popover) takes it first
@@ -309,15 +344,11 @@ func (p *Popover) Layout(gtx layout.Context, anchor, content layout.Widget) layo
 		}
 	}
 
-	position := placePopover(viewport, anchorRect, contentDimensions.Size, gap, gap)
+	position := placePopover(viewport, anchorRect, contentDimensions.Size, gap, margin)
 	p.contentRect = image.Rectangle{Min: position, Max: position.Add(contentDimensions.Size)}
-	distance := gtx.Dp(tokens.SizePopoverEnterTravel)
-	if !p.Open {
-		distance = gtx.Dp(tokens.SizePopoverExitTravel)
-	}
-	slide := int(float32(distance) * (1 - progress))
+	edge := spatial.EdgeTop
 	if position.Y >= anchorRect.Max.Y {
-		slide = -slide
+		edge = spatial.EdgeBottom
 	}
 
 	overlay := op.Record(gtx.Ops)
@@ -332,11 +363,25 @@ func (p *Popover) Layout(gtx layout.Context, anchor, content layout.Widget) layo
 		event.Op(gtx.Ops, &p.blockerTag)
 	}
 	catcher.Pop()
-	opacity := paint.PushOpacity(gtx.Ops, progress)
-	offset := op.Offset(position.Add(image.Pt(0, slide))).Push(gtx.Ops)
-	contentCall.Add(gtx.Ops)
+	offset := op.Offset(position).Push(gtx.Ops)
+	switch {
+	case moving && grows:
+		p.grow.draw(gtx, spec, contentDimensions.Size, edge == spatial.EdgeTop, contentCall)
+	case moving:
+		// content shows at full contrast, clipped to the face, never faded or slid
+		size := contentDimensions.Size
+		face := spatial.Dropdown(float64(size.X), float64(size.Y), p.fold.reveal, p.fold.bend,
+			float64(min(dp(gtx, spec.Corner.Menu), size.X/2, size.Y/2)), float64(dp(gtx, spec.Size.DropdownCrest)), edge)
+		area := clip.Outline{Path: spatialPath(gtx.Ops, face, f32.Point{})}.Op().Push(gtx.Ops)
+		contentCall.Add(gtx.Ops)
+		area.Pop()
+	default:
+		contentCall.Add(gtx.Ops)
+	}
+	if spec.Look.Layer && !p.Open {
+		blockInput(gtx, contentDimensions.Size, &p.blockerTag)
+	}
 	offset.Pop()
-	opacity.Pop()
 	presentOverlay(gtx, overlay.Stop(), p.Preview != StateRest, window)
 	return anchorDimensions
 }

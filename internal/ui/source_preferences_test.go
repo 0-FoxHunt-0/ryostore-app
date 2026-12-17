@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/Ryoku-dev/ryostore-app/internal/catalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
@@ -18,6 +19,17 @@ func sourceFixture(t *testing.T) *App {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	a := storefrontFixture(t)
+	// The installed scan runs flatpak, which writes into the temp cache; cleanups
+	// run last-first, so this waits for it before the temp dirs go.
+	a.scanCh = make(chan scanResult, 2)
+	t.Cleanup(func() {
+		if a.scanBusy {
+			select {
+			case <-a.scanCh:
+			case <-time.After(45 * time.Second):
+			}
+		}
+	})
 	st, err := state.Open()
 	if err != nil {
 		t.Fatal(err)
@@ -55,16 +67,18 @@ func TestSourceChoicesHideInstalledCategories(t *testing.T) {
 			}
 			software := next.Apps || next.Nix || next.Flatpak
 			nav := map[string]bool{}
-			for _, row := range a.marketNavigation() {
-				nav[row.id] = true
+			for _, f := range a.tree() {
+				nav[f.id] = true
+				for _, r := range f.rows {
+					nav[r.id] = true
+				}
 			}
 			for id, want := range map[string]bool{
-				viewDiscover:        next.Customisations || software,
-				"group:custom":      next.Customisations,
-				"desktop:installed": next.Customisations,
-				"group:software":    software,
-				"group:library":     next.Customisations || software,
-				viewInstalled:       software, viewUpdates: software,
+				viewDiscover:    next.Customisations || software,
+				"look":          next.Customisations,
+				"apps":          software,
+				"library":       next.Customisations || software,
+				viewUpdates:     next.Customisations || software,
 				"software:apps": next.Apps, "software:nix": next.Nix, "software:flatpak": next.Flatpak,
 				viewCreators: next.Customisations || next.Apps,
 			} {
@@ -96,8 +110,6 @@ func TestSourceChoicesHideInstalledCategories(t *testing.T) {
 				t.Fatal("official app availability incorrectly depends on Nixpkgs toggle")
 			}
 			a.view, a.source, a.category = viewBrowse, sourceAll, "All"
-			a.query.SetText("visibility-")
-			a.ensureDiscoverCache()
 			want := 0
 			if next.Flatpak {
 				want++
@@ -108,13 +120,11 @@ func TestSourceChoicesHideInstalledCategories(t *testing.T) {
 			if next.Flatpak || next.Nix {
 				want++
 			}
-			if len(a.discoverApps) != want || a.discoverCount != want {
-				t.Fatalf("search results/count %d/%d want %d", len(a.discoverApps), a.discoverCount, want)
+			if got := len(a.search("visibility-").apps); got != want {
+				t.Fatalf("%d search results, want %d", got, want)
 			}
-			a.query.SetText("Ryotunes")
-			a.ensureDiscoverCache()
 			found := false
-			for _, app := range a.discoverApps {
+			for _, app := range a.search("Ryotunes").apps {
 				if app.ID == official.ID {
 					found = true
 				}

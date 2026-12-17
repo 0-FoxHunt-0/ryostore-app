@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"log"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/font"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -30,13 +32,15 @@ import (
 	"github.com/Ryoku-dev/ryostore-app/internal/metadata"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/Ryoku-dev/ryostore-app/internal/platform"
-	"github.com/Ryoku-dev/ryostore-app/internal/provider"
 	"github.com/Ryoku-dev/ryostore-app/internal/service"
+	"github.com/Ryoku-dev/ryostore-app/internal/spots"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
+	"github.com/Ryoku-dev/ryostore-app/internal/team"
 	"github.com/Ryoku-dev/ryostore-app/internal/updater"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	lithicpalette "github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/symbols"
 )
 
 const (
@@ -48,15 +52,10 @@ const (
 	viewUpdates     = "updates"
 )
 
-type txResult struct {
-	plan   provider.Plan
-	output string
-	err    error
-}
-
 type scanResult struct {
 	installed []service.Installed
 	updates   []service.Update
+	checked   bool // whether it looked for updates
 }
 
 type metadataResult struct {
@@ -73,6 +72,7 @@ type catalogResult struct {
 
 type App struct {
 	settings      settingsPage
+	counts        installCountState
 	pendingLook   atomic.Pointer[lithicpalette.Desktop]
 	updateBusy    bool
 	updateDone    chan error
@@ -80,97 +80,109 @@ type App struct {
 	updateError   string
 	updateReadAt  time.Time
 
-	nixCheckAt                                     time.Time
-	nixCopy                                        widget.Clickable
-	desktopInstallButton                           widget.Clickable
-	desktopRemoveButton                            widget.Clickable
-	desktopJob                                     string
-	desktopJobVerb                                 string
-	desktopResult                                  chan desktopInstallResult
-	desktopMessage                                 string
-	desktopMessageBad                              bool
-	collapsedGroups                                map[string]bool
-	navGroupMotion                                 map[string]*anim.Tween
-	promoDeadline                                  time.Time
-	promoPaused                                    bool
-	promoPause                                     widget.Clickable
-	setupYes, setupNo                              widget.Clickable
-	setupDownload                                  bool
-	bootstrapBusy                                  bool
-	bootstrapResult                                chan error
-	promoGroup                                     string
-	promoIndex, promoFrom                          int
-	promoStart                                     time.Time
-	promoPrev, promoNext, promoOpen                widget.Clickable
-	promoDots                                      map[int]*widget.Clickable
-	promoDotMorph                                  map[int]*anim.Tween
-	desktopReceipts                                []desktopcatalog.Receipt
-	receiptProblems                                []string
-	receiptRefresh                                 widget.Clickable
-	installedDesktopFilter                         string
-	installedDesktopReverse                        bool
-	installedTabSelection                          tabSelection
-	installedTabMotion                             time.Time
-	sheetFolio                                     kit.Folio
-	collapseAllBtn                                 widget.Clickable
-	compactSearchBtn                               widget.Clickable
-	navHoverLean                                   map[string]*anim.Tween
-	moreDesktopCategories                          bool
-	navSelection                                   railSelection
-	desktopEntries                                 []desktopcatalog.Entry
-	desktopRefresh                                 chan []desktopcatalog.Entry
-	desktopSynced                                  bool
-	desktopSelected                                string
-	creatorSelected                                string
-	creatorFilter                                  string
-	creatorShown                                   int
-	creatorName                                    string
-	creatorList                                    layout.List
-	desktopList                                    layout.List
-	desktopDetailList                              layout.List
-	detailMotionStart                              time.Time
-	cardHoverMotion                                map[string]*anim.Tween
-	methodMotion                                   map[string]*anim.Tween
-	sidebarWidthMotion                             anim.Tween
-	searchFocusMotion                              anim.Tween
-	sourcePopoverMotion                            time.Time
-	appDetailMotionStart                           time.Time
-	appRailList                                    layout.List
-	galleryFrom                                    int
-	galleryDir                                     int
-	galleryMotionStart                             time.Time
-	galleryThumbButtons                            map[string]*widget.Clickable
-	browseCatTabSel                                tabSelection
-	browseCatMotion                                time.Time
-	desktopButtons                                 map[string]*widget.Clickable
-	desktopBack                                    widget.Clickable
+	nixCheckAt                               time.Time
+	nixCopy                                  kit.Plaque
+	desktopInstallButton                     kit.Plaque
+	desktopRemoveButton                      kit.Plaque
+	jobs                                     []*job
+	jobCh                                    chan jobResult
+	team                                     team.List // under mu
+	asked                                    question
+	asking                                   kit.Confirm
+	seenAt                                   map[string]time.Time
+	smallOrder                               []string
+	galleryList                              layout.List
+	openFolder                               string
+	entryCounts                              map[string]int
+	wholeEntries                             map[string]desktopcatalog.Entry
+	narrow, narrowRail                       bool
+	treeDismiss                              kit.Click
+	countedEntries                           []desktopcatalog.Entry
+	navGroupMotion                           map[string]*anim.Tween
+	promoDeadline                            time.Time
+	promoPaused                              bool
+	promoPause                               kit.Click
+	setupYes, setupNo                        kit.Plaque
+	setupDownload                            bool
+	bootstrapBusy                            bool
+	bootstrapResult                          chan error
+	promoGroup                               string
+	promoIndex, promoFrom                    int
+	promoStart                               time.Time
+	promoPrev, promoNext                     kit.Click
+	promoOpen                                kit.Plaque
+	promoDots                                map[int]*kit.Click
+	promoDotMorph                            map[int]*anim.Tween
+	desktopReceipts                          []desktopcatalog.Receipt
+	receiptProblems                          []string
+	receiptRefresh                           kit.Plaque
+	installedDesktopFilter                   string
+	installedDesktopReverse                  bool
+	installedTabSelection                    tabSelection
+	installedTabMotion                       time.Time
+	sheetFolio                               kit.Folio
+	collapseAllBtn                           kit.Click
+	compactSearchBtn                         kit.Click
+	navHoverLean                             map[string]*anim.Tween
+	navSelection                             railSelection
+	desktopEntries                           []desktopcatalog.Entry
+	desktopRefresh                           chan []desktopcatalog.Entry
+	desktopSynced                            bool
+	desktopSelected                          string
+	creatorSelected                          string
+	creatorFilter                            string
+	creatorShown                             int
+	creatorName                              string
+	creatorList                              layout.List
+	desktopList                              layout.List
+	desktopDetailList                        layout.List
+	detailMotionStart                        time.Time
+	cardHoverMotion                          map[string]*anim.Tween
+	cardPlanes                               map[string]*kit.PressPlane
+	desktopPlaques                           map[string]*kit.Plaque
+	chipRows                                 map[string]*chipRow
+	methodMotion                             map[string]*anim.Tween
+	sidebarWidthMotion                       anim.Tween
+	searchList                               layout.List
+	searchOpen                               [3]bool
+	found                                    searchResult
+	foundFor                                 string
+	sourcePopoverMotion                      time.Time
+	appDetailMotionStart                     time.Time
+	galleryFrom                              int
+	galleryDir                               int
+	galleryMotionStart                       time.Time
+	galleryThumbButtons                      map[string]*kit.Click
+	sheetRuler                               kit.TickRuler
+	pageMaker, pageOrigin                    string
+	originPicker                             kit.Picker
+	pageOrder                                itemOrder
+	makerPicker, orderPicker, categoryPicker kit.Picker
+	// menuOpen is whether the last frame drew an open menu
+	menuOpen bool
+	// searchAsked waits for the search field to be drawn, to focus it
+	searchAsked                                    bool
+	installedKind                                  kit.Segmented
+	arranged                                       []desktopcatalog.Entry
+	arrangedMakers, arrangedOrigins                []string
+	arrangedKey                                    string
+	desktopButtons                                 map[string]*kit.Click
+	desktopBack                                    kit.Plaque
 	setupCustom, setupApps, setupNix, setupFlatpak widget.Bool
 	softwareStarted                                map[model.ProviderKind]bool
 
-	featureIndex       int
-	featureFrom        int
-	featureMotionStart time.Time
-	featurePrevious    widget.Clickable
-	featureNext        widget.Clickable
-	featureOpen        widget.Clickable
-	featureDots        map[string]*widget.Clickable
-	skipWelcome        widget.Clickable
-	welcomeContinue    widget.Clickable
-	welcomeBack        widget.Clickable
+	skipWelcome        kit.Click
+	welcomeContinue    kit.Click
+	welcomeBack        kit.Plaque
 	welcomeStep        int
 	showConfig         bool
-	managementButtons  map[string]*widget.Clickable
-	managementRefresh  widget.Clickable
+	managementButtons  map[string]*kit.Plaque
+	managementRefresh  kit.Plaque
 	launchErrors       chan error
-	sourceDismiss      widget.Clickable
-	sourceSurface      widget.Clickable
+	sourceDismiss      kit.Click
+	sourceSurface      kit.Click
 	navigationExpanded bool
 	navigationList     layout.List
-	transactionApp     string
-	transactionOutput  string
-	failedPlan         *provider.Plan
-	retryButton        widget.Clickable
-	transactionLogs    widget.Bool
 	win                *app.Window
 	theme              *material.Theme
 	catalog            *catalog.Catalog
@@ -179,50 +191,43 @@ type App struct {
 	host               platform.Info
 	selected           model.Distro
 
-	view                 string
-	category             string
-	source               string
-	selectedID           string
-	lastQuery            string
-	query                widget.Editor
-	advanced             widget.Bool
-	preferencesButton    widget.Clickable
-	collapseButton       widget.Clickable
-	searchButton         widget.Clickable
-	filtersButton        widget.Clickable
-	moreCategoriesButton widget.Clickable
-	welcomeButton        widget.Clickable
-	sourcesOpen          bool
-	moreCategories       bool
-	collapsed            bool
-	welcome              bool
-	reducedMotion        widget.Bool
-	galleryPrevious      widget.Clickable
-	galleryNext          widget.Clickable
-	galleryIndex         int
-	motionStart          time.Time
-	motionFrom           string
-	storefrontList       layout.List
-	list                 layout.List
-	detailList           layout.List
-	categoryList         layout.List
+	view              string
+	category          string
+	source            string
+	selectedID        string
+	lastQuery         string
+	query             kit.Search
+	advanced          kit.Toggle
+	preferencesButton kit.Click
+	collapseButton    kit.Click
+	searchButton      kit.Click
+	filtersButton     kit.Plaque
+	welcomeButton     kit.Click
+	sourcesOpen       bool
+	collapsed         bool
+	welcome           bool
+	reducedMotion     widget.Bool
+	galleryPrevious   kit.Click
+	galleryNext       kit.Click
+	galleryIndex      int
+	galleryCount      int
+	motionStart       time.Time
+	motionFrom        string
+	storefrontList    layout.List
+	list              layout.List
+	detailList        layout.List
 
-	navButtons        map[string]*widget.Clickable
-	categoryButtons   map[string]*widget.Clickable
-	sourceButtons     map[string]*widget.Clickable
-	cardButtons       map[string]*widget.Clickable
-	providerButtons   map[string]*widget.Clickable
-	backButton        widget.Clickable
-	actionButton      widget.Clickable
-	confirmButton     widget.Clickable
-	cancelButton      widget.Clickable
-	refreshButton     widget.Clickable
-	heroPrimaryButton widget.Clickable
-	heroDetailsButton widget.Clickable
+	navButtons        map[string]*kit.Click
+	sourceButtons     map[string]*kit.Click
+	cardButtons       map[string]*kit.Click
+	providerButtons   map[string]*kit.Click
+	backButton        kit.Plaque
+	actionButton      kit.Plaque
+	refreshButton     kit.Click
+	heroPrimaryButton kit.Click
+	heroDetailsButton kit.Click
 
 	variantSelection     map[string]int
-	pending              *provider.Plan
-	busy                 bool
 	checking             map[string]bool
 	metadata             map[string]metadata.FlathubApp
 	metadataLoading      map[string]bool
@@ -237,6 +242,7 @@ type App struct {
 	updateApps           []model.Application
 	scanBusy             bool
 	scanUpdatesRequested bool
+	scanAgain            bool
 	status               string
 	statusBad            bool
 	catalogLoading       bool
@@ -248,15 +254,15 @@ type App struct {
 	discoverCats         []string
 	discoverCount        int
 	sourceCounts         map[string]int
+	spots                spots.Board // under mu
+	spotsAsked           time.Time
 	installedIDs         map[string]struct{}
 
-	hoverStates map[string]*hoverState
-	txCh        chan txResult
-	scanCh      chan scanResult
-	metadataCh  chan metadataResult
-	imageCh     chan imageResult
-	catalogCh   chan catalogResult
-	mu          sync.RWMutex
+	scanCh     chan scanResult
+	metadataCh chan metadataResult
+	imageCh    chan imageResult
+	catalogCh  chan catalogResult
+	mu         sync.RWMutex
 }
 
 // WindowAppID is the toplevel app id of the Ryostore window: the class Ryoku's
@@ -327,12 +333,10 @@ func Run() error {
 		source:            sourceAll,
 		list:              layout.List{Axis: layout.Vertical},
 		detailList:        layout.List{Axis: layout.Vertical},
-		categoryList:      layout.List{Axis: layout.Horizontal},
-		navButtons:        map[string]*widget.Clickable{},
-		categoryButtons:   map[string]*widget.Clickable{},
-		sourceButtons:     map[string]*widget.Clickable{},
-		cardButtons:       map[string]*widget.Clickable{},
-		providerButtons:   map[string]*widget.Clickable{},
+		navButtons:        map[string]*kit.Click{},
+		sourceButtons:     map[string]*kit.Click{},
+		cardButtons:       map[string]*kit.Click{},
+		providerButtons:   map[string]*kit.Click{},
 		variantSelection:  map[string]int{},
 		checking:          map[string]bool{},
 		metadata:          map[string]metadata.FlathubApp{},
@@ -346,13 +350,11 @@ func Run() error {
 		desktopList:       layout.List{Axis: layout.Vertical},
 		creatorList:       layout.List{Axis: layout.Vertical},
 		desktopDetailList: layout.List{Axis: layout.Vertical},
-		appRailList:       layout.List{Axis: layout.Vertical},
-		desktopButtons:    map[string]*widget.Clickable{},
+		desktopButtons:    map[string]*kit.Click{},
 		softwareStarted:   map[model.ProviderKind]bool{},
 		catalogTotal:      cachedTotal,
 		sourceCounts:      buildSourceCounts(cachedTotal, providerCounts),
 		installedIDs:      map[string]struct{}{},
-		txCh:              make(chan txResult, 4),
 		scanCh:            make(chan scanResult, 2),
 		metadataCh:        make(chan metadataResult, 4),
 		imageCh:           make(chan imageResult, 4),
@@ -362,23 +364,20 @@ func Run() error {
 	a.welcome = st.Data.Sources == nil
 	a.loadSetupChoices()
 	a.bootstrapResult = make(chan error, 1)
-	a.desktopResult = make(chan desktopInstallResult, 1)
 	a.desktopReceipts, a.receiptProblems = desktopcatalog.ReadReceipts(desktopcatalog.StoreStateRoot())
 	if a.welcome {
 		a.view = viewWelcome
 	} else {
 		a.view = a.landingView()
 	}
-	a.featureDots = map[string]*widget.Clickable{}
-	a.managementButtons = map[string]*widget.Clickable{}
+	a.managementButtons = map[string]*kit.Plaque{}
 	a.launchErrors = make(chan error, 4)
 	a.storefrontList.Axis = layout.Vertical
-	a.navigationList.Axis = layout.Vertical
 	a.theme = newTheme()
 	a.refreshCatalogStats()
 	a.query.SingleLine = true
 	for _, key := range []string{viewDiscover, viewBrowse, viewInstalled, viewUpdates} {
-		a.navButtons[key] = new(widget.Clickable)
+		a.navButtons[key] = new(kit.Click)
 	}
 	if selected != model.DistroUnknown {
 		a.startScan(false)
@@ -386,10 +385,13 @@ func Run() error {
 	if !a.welcome {
 		a.startCatalogRefresh()
 	}
+	a.loadTeam()
+	go trimPictures(filepath.Dir(imageCachePath("")), keptPictures)
 	go a.watchTheme(context.Background())
 
 	go func() {
 		err := a.loop()
+		a.finishChanges()
 		updater.Stop()
 		if err != nil {
 			log.Printf("Ryostore: %v", err)
@@ -402,6 +404,7 @@ func Run() error {
 }
 
 func (a *App) loop() error {
+	defer a.counts.stop()
 	var ops op.Ops
 	for {
 		switch e := a.win.Event().(type) {
@@ -419,6 +422,7 @@ func (a *App) loop() error {
 }
 
 func (a *App) consumeAsync() {
+	a.counts.receive()
 	select {
 	case entries := <-a.desktopRefresh:
 		a.desktopRefresh = nil
@@ -430,26 +434,7 @@ func (a *App) consumeAsync() {
 		}
 	default:
 	}
-	select {
-	case result := <-a.desktopResult:
-		a.desktopJob = ""
-		a.desktopJobVerb = ""
-		a.desktopReceipts, a.receiptProblems = desktopcatalog.ReadReceipts(desktopcatalog.StoreStateRoot())
-		a.desktopMessageBad = result.err != nil
-		if result.err != nil {
-			a.desktopMessage = result.err.Error()
-		} else {
-			switch result.verb {
-			case "apply":
-				a.desktopMessage = result.name + " applied."
-			case "remove":
-				a.desktopMessage = result.name + " removed."
-			default:
-				a.desktopMessage = result.name + " installed. Click Apply to switch to it, or manage it in Ryoku Hub."
-			}
-		}
-	default:
-	}
+	a.consumeJobs()
 	select {
 	case err := <-a.bootstrapResult:
 		a.bootstrapBusy = false
@@ -485,9 +470,6 @@ metadata:
 				a.metadataFailedAt[result.appID] = time.Now()
 			}
 			a.mu.Unlock()
-			if result.err == nil {
-				a.loadMediaFromMetadata(result.appID, result.data)
-			}
 		default:
 			goto images
 		}
@@ -507,39 +489,13 @@ images:
 						a.screenshots[result.appID] = map[int]paint.ImageOp{}
 					}
 					a.screenshots[result.appID][result.index] = result.op
+					a.keepSmall(result.appID)
 				}
 				delete(a.imageFailedAt, key)
 			} else {
 				a.imageFailedAt[key] = time.Now()
 			}
 			a.mu.Unlock()
-		default:
-			goto transactions
-		}
-	}
-transactions:
-	for {
-		select {
-		case result := <-a.txCh:
-			a.busy = false
-			if result.err != nil {
-				a.transactionOutput = transactionError(result.err, result.output)
-				a.failedPlan = &result.plan
-				a.status = "The change could not be completed. Try again or choose another source."
-				a.statusBad = true
-			} else {
-				a.status = result.plan.Summary() + " complete"
-				a.statusBad = false
-			}
-			_ = a.state.Record(state.Transaction{
-				AppID: result.plan.AppID, AppName: result.plan.AppName, Provider: result.plan.Variant.Kind,
-				Package: result.plan.Variant.Package, Operation: result.plan.Operation, Distro: result.plan.Distro,
-				At: time.Now(), Success: result.err == nil, Error: errorText(result.err),
-			})
-			if appItem, ok := a.catalog.App(result.plan.AppID); ok {
-				a.inspect(appItem)
-			}
-			a.startScan(a.view == viewUpdates)
 		default:
 			goto scans
 		}
@@ -550,13 +506,16 @@ scans:
 		case result := <-a.scanCh:
 			a.installed = result.installed
 			a.installedApps = uniqueApplicationsFromInstalled(result.installed)
-			a.updates = result.updates
-			a.updateApps = uniqueApplicationsFromUpdates(result.updates)
+			if result.checked {
+				a.updates = result.updates
+				a.updateApps = uniqueApplicationsFromUpdates(result.updates)
+			}
 			a.refreshVisibleInstalledIDs()
 			a.scanBusy = false
-			if a.scanUpdatesRequested {
-				a.scanUpdatesRequested = false
-				a.startScan(true)
+			if a.scanAgain {
+				check := a.scanUpdatesRequested || result.checked
+				a.scanAgain, a.scanUpdatesRequested = false, false
+				a.startScan(check)
 			}
 		default:
 			goto catalogue
@@ -608,130 +567,84 @@ func (a *App) refreshTheme() {
 	}
 }
 
+// railWidth is the sidebar with room for icons only.
+const railWidth = 68
+
 func (a *App) layout(gtx layout.Context) layout.Dimensions {
 	a.refreshTheme()
 	a.syncMotion()
 	a.shortcuts(gtx)
+	a.menuOpen = false
 	fill(gtx, colors.rail)
 	if a.view == viewWelcome {
 		fill(gtx, colors.bg)
 		return a.onboarding(gtx)
 	}
-	compactTarget := a.collapsed || (!a.navigationExpanded && gtx.Constraints.Max.X < gtx.Dp(unit.Dp(900)))
-	targetWidth := float32(268)
-	if compactTarget {
-		targetWidth = 68
-	}
-	a.sidebarWidthMotion.Duration = 260 * time.Millisecond
-	a.sidebarWidthMotion.Ease = anim.EaseChisel
+	a.narrow = gtx.Constraints.Max.X < gtx.Dp(900)
+	open := !a.collapsed && (!a.narrow || a.navigationExpanded)
+	a.searchAsked = a.searchAsked && open
+	a.followSearch()
+	targetWidth := choose[float32](open, 268, railWidth)
+	a.sidebarWidthMotion.Duration = took(260*time.Millisecond, sharedTheme.Spec().Motion.Spatial)
+	a.sidebarWidthMotion.Ease = ease
 	a.sidebarWidthMotion.Set(gtx, targetWidth)
 	currentWidth := targetWidth
 	if !a.motionReduced() {
 		currentWidth = a.sidebarWidthMotion.Value(gtx)
 	}
-	compact := currentWidth < 140
+	// a narrow window keeps its page and lays the tree over it, but someone
+	// searching has to see both
+	laid := a.narrow && !a.searching()
+	over := laid && currentWidth > railWidth
 	dims := layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			w := gtx.Dp(unit.Dp(currentWidth))
-			gtx.Constraints.Min.X = w
-			gtx.Constraints.Max.X = w
-			defer clip.Rect{Max: image.Pt(w, gtx.Constraints.Max.Y)}.Push(gtx.Ops).Pop()
-			return a.navigation(gtx, compact)
-		}),
+		layout.Rigid(layout.Spacer{Width: unit.Dp(choose(laid, railWidth, currentWidth))}.Layout),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: unit.Dp(8), Right: unit.Dp(8), Bottom: unit.Dp(8)}.Layout(gtx, a.framedSheet)
+			gap := unit.Dp(8)
+			if !engraved() {
+				gap = unit.Dp(sharedTheme.Spec().Size.PaneGap)
+			}
+			return layout.Inset{Top: gap, Right: gap, Bottom: gap}.Layout(gtx, a.framedSheet)
 		}),
 	)
-	a.noticeLayer(gtx)
-	return dims
-}
-
-func (a *App) searchBox(gtx layout.Context) layout.Dimensions {
-	hint := "Search applications"
-	if a.view == viewCreators {
-		hint = "Search creators"
-		if a.creatorSelected != "" {
-			hint = "Search submissions"
+	if over {
+		if a.treeDismiss.Clicked(gtx) {
+			a.navigationExpanded = false
 		}
+		a.treeDismiss.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			semantic.LabelOp("Close the sidebar").Add(gtx.Ops)
+			scrim := withAlpha(colors.rail, uint8(150*(currentWidth-railWidth)/(268-railWidth)))
+			fill(gtx, scrim)
+			return layout.Dimensions{Size: gtx.Constraints.Max}
+		})
 	}
-	if a.view != viewCreators && (isDesktopView(a.view) || !a.softwareEnabled()) {
-		hint = "Search customisation"
-	}
-	a.searchFocusMotion.Duration = 180 * time.Millisecond
-	a.searchFocusMotion.Ease = anim.EaseChisel
-	focusTarget := float32(0)
-	if gtx.Focused(&a.query) {
-		focusTarget = 1
-	}
-	a.searchFocusMotion.Set(gtx, focusTarget)
-	fp := focusTarget
-	if !a.motionReduced() {
-		fp = a.searchFocusMotion.Value(gtx)
-	}
-	border := blendColor(colors.line, colors.accent, float64(fp))
-	iconColor := blendColor(colors.dim, colors.accent, float64(fp))
-	return boxed(gtx, colors.surface, border, unit.Dp(8), func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				side := gtx.Dp(16)
-				gtx.Constraints = layout.Exact(image.Pt(side, side))
-				return navIcon(gtx, "search", iconColor)
-			}),
-			layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				ed := material.Editor(a.theme, &a.query, hint)
-				ed.TextSize = unit.Sp(13)
-				ed.Color = colors.bright
-				ed.HintColor = colors.dim
-				ed.SelectionColor = withAlpha(colors.accent, 90)
-				return ed.Layout(gtx)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if gtx.Focused(&a.query) || strings.TrimSpace(a.query.Text()) != "" {
-					return layout.Dimensions{}
-				}
-				return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return statusBadge(gtx, a.theme, "Ctrl+F", colors.dim, colors.surface2)
-				})
-			}),
-		)
-	})
+	func(gtx layout.Context) {
+		size := image.Pt(gtx.Dp(unit.Dp(currentWidth)), gtx.Constraints.Max.Y)
+		gtx.Constraints = layout.Exact(size)
+		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+		a.navigation(gtx, currentWidth < 140)
+		if over {
+			paint.FillShape(gtx.Ops, colors.line, clip.Rect(image.Rect(size.X-max(1, gtx.Dp(1)), 0, size.X, size.Y)).Op())
+		}
+	}(gtx)
+	a.noticeLayer(gtx)
+	a.questionLayer(gtx)
+	a.pollInstallCounts(gtx)
+	return dims
 }
 
 func (a *App) framedSheet(gtx layout.Context) layout.Dimensions {
 	if !a.viewEnabled(a.view) {
 		a.navigate(a.landingView())
 	}
-	if a.marketplaceEnabled() && a.query.Text() != a.lastQuery && strings.TrimSpace(a.query.Text()) != "" && a.view != viewBrowse && a.view != viewCreators && !isDesktopView(a.view) {
-		if a.softwareEnabled() {
-			a.view = viewBrowse
-		} else {
-			a.view = desktopPrefix + "all"
-		}
-		a.desktopSelected = ""
-		a.selectedID = ""
-		a.list.Position = layout.Position{}
-	}
 	return kit.Pane{Kind: kit.PanePage}.Layout(gtx, sharedTheme, func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Max
-		topCut := gtx.Dp(sharedTheme.Cut.Large)
-		footCut := gtx.Dp(sharedTheme.Cut.Mid)
-		defer clip.Outline{Path: kit.Shape(gtx, sharedTheme, image.Rectangle{Max: size}, topCut, topCut, footCut, footCut)}.Op().Push(gtx.Ops).Pop()
-
-		meta := a.currentSheetMeta()
-		progress := a.sheetScrollProgress()
-
-		kit.RegistrationSheet(gtx, sharedTheme)
-		if meta.number != "" && progress < 0 {
-			folioW := max(0, size.X-gtx.Dp(48))
-			folioH := min(gtx.Dp(200), max(0, size.Y-gtx.Dp(80)))
-			if folioW > 0 && folioH > 0 {
-				folioGtx := gtx
-				folioGtx.Constraints = layout.Exact(image.Pt(folioW, folioH))
-				off := op.Offset(image.Pt(max(0, size.X-folioW-gtx.Dp(22)), max(0, size.Y-folioH-gtx.Dp(32)))).Push(gtx.Ops)
-				a.sheetFolio.Layout(folioGtx, sharedTheme, meta.number, meta.gloss)
-				off.Pop()
-			}
+		if engraved() {
+			topCut := gtx.Dp(sharedTheme.Cut.Large)
+			footCut := gtx.Dp(sharedTheme.Cut.Mid)
+			defer clip.Outline{Path: kit.Shape(gtx, sharedTheme, image.Rectangle{Max: size}, topCut, topCut, footCut, footCut)}.Op().Push(gtx.Ops).Pop()
+			a.engraveSheet(gtx, size)
+		} else {
+			defer partClip(gtx, image.Rectangle{Max: size}, sharedTheme.Spec().Corner.Pane).Push(gtx.Ops).Pop()
 		}
 
 		inset := unit.Dp(28)
@@ -740,21 +653,20 @@ func (a *App) framedSheet(gtx layout.Context) layout.Dimensions {
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				padding := layout.Inset{Top: 20, Left: inset, Right: inset, Bottom: 12}
-				if a.selectedID != "" || a.desktopSelected != "" {
-					padding = layout.Inset{Bottom: 12}
-				}
-				return padding.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: 20, Left: inset, Right: inset, Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return a.navigationMotion(gtx, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(a.header),
+							layout.Rigid(a.breadcrumb),
 							layout.Flexed(1, a.body),
 						)
 					})
 				})
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if !a.catalogLoading && !a.scanBusy && !a.busy && !(a.statusBad && a.status != "") {
+				return layout.Inset{Left: inset, Right: inset}.Layout(gtx, a.jobStrip)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if !a.catalogLoading && !a.scanBusy && !(a.statusBad && a.status != "") {
 					return layout.Dimensions{}
 				}
 				status, colour := a.footerStatus()
@@ -764,48 +676,26 @@ func (a *App) framedSheet(gtx layout.Context) layout.Dimensions {
 	})
 }
 
-func (a *App) header(gtx layout.Context) layout.Dimensions {
-	if a.selectedID != "" || a.desktopSelected != "" || a.view == viewPreferences {
-		return layout.Dimensions{}
+// engraveSheet prints Lithic's registration marks and the page's folio numeral
+// behind a page that is at its top.
+func (a *App) engraveSheet(gtx layout.Context, size image.Point) {
+	kit.RegistrationSheet(gtx, sharedTheme)
+	meta := a.currentSheetMeta()
+	if meta.number == "" || a.sheetScrollProgress() >= 0 {
+		return
 	}
-	title := "Discover"
-	if a.view == viewCreators {
-		title = "Creators"
+	folioW := max(0, size.X-gtx.Dp(48))
+	folioH := min(gtx.Dp(200), max(0, size.Y-gtx.Dp(80)))
+	if folioW <= 0 || folioH <= 0 {
+		return
 	}
-	if isDesktopView(a.view) {
-		title = desktopViewLabel(a.view)
-	}
-	switch a.view {
-	case viewBrowse:
-		title = softwareViewLabel(a.source)
-	case viewInstalled:
-		title = "Installed"
-	case viewUpdates:
-		title = "Updates"
-	case viewPreferences:
-		title = "Settings"
-	}
-	return layout.Inset{Bottom: 18}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, heading(a.theme, 28, title, colors.bright).Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if a.view != viewBrowse {
-					return layout.Dimensions{}
-				}
-				if a.filtersButton.Clicked(gtx) {
-					a.sourcesOpen = !a.sourcesOpen
-					if a.sourcesOpen {
-						a.sourcePopoverMotion = gtx.Now
-					}
-				}
-				return button(a.theme, &a.filtersButton, "Sources & categories", false).Layout(gtx)
-			}),
-		)
-	})
+	defer op.Offset(image.Pt(max(0, size.X-folioW-gtx.Dp(22)), max(0, size.Y-folioH-gtx.Dp(32)))).Push(gtx.Ops).Pop()
+	gtx.Constraints = layout.Exact(image.Pt(folioW, folioH))
+	a.sheetFolio.Layout(gtx, sharedTheme, meta.number, meta.gloss)
 }
 
 func (a *App) ensureDiscoverCache() {
-	key := fmt.Sprintf("%d\x00%s\x00%s\x00%s", a.catalogEpoch, a.source, a.category, a.query.Text()+fmt.Sprint(a.advanced.Value)+a.view)
+	key := fmt.Sprintf("%d\x00%s\x00%s\x00%s", a.catalogEpoch, a.source, a.category, fmt.Sprint(a.advanced.Value)+a.view)
 	if key == a.discoverCacheKey {
 		return
 	}
@@ -813,10 +703,10 @@ func (a *App) ensureDiscoverCache() {
 	if a.source == sourceAll {
 		providers = a.browseProviders()
 	}
-	curated := a.view != viewBrowse && strings.TrimSpace(a.query.Text()) == "" && a.source == sourceAll && a.category == "All"
+	curated := a.view != viewBrowse && a.source == sourceAll && a.category == "All"
 	result := catalog.BrowseResult{Categories: []string{"All"}}
 	if a.source != "nix-flake" && a.sourceEnabled(a.source) {
-		result = a.catalog.BrowseFilteredFor(a.selected, a.query.Text(), a.category, providers, curated, func(item model.Application) bool {
+		result = a.catalog.BrowseFilteredFor(a.selected, "", a.category, providers, curated, func(item model.Application) bool {
 			return item.Ecosystem == nil && a.softwareVisible(item)
 		})
 	}
@@ -824,13 +714,8 @@ func (a *App) ensureDiscoverCache() {
 	a.discoverApps = result.Apps
 	if a.sourceChoices().Apps && (a.source == sourceAll || a.source == "nix-flake") {
 		var official []model.Application
-		q := strings.ToLower(strings.TrimSpace(a.query.Text()))
 		if a.category == "All" || a.category == "Ryoku" || a.category == "" {
-			for _, item := range catalog.RyokuApplications() {
-				if strings.Contains(item.SearchText(), q) {
-					official = append(official, item)
-				}
-			}
+			official = a.officialShowcaseApps()
 		}
 		a.discoverApps = append(official, a.discoverApps...)
 		result.Count += len(official)
@@ -843,30 +728,23 @@ func (a *App) ensureDiscoverCache() {
 }
 
 func (a *App) invalidateDiscoverCache() {
-	a.discoverCacheKey = ""
-}
-
-func (a *App) headerCount() int {
-	switch a.view {
-	case viewInstalled:
-		return a.visibleInstalledCount(false)
-	case viewUpdates:
-		return a.visibleInstalledCount(true)
-	default:
-		a.ensureDiscoverCache()
-		return a.discoverCount + len(a.communityPromotions())
-	}
+	a.discoverCacheKey, a.foundFor, a.arrangedKey = "", "", ""
 }
 
 func (a *App) body(gtx layout.Context) layout.Dimensions {
 	if !a.viewEnabled(a.view) {
 		a.navigate(a.landingView())
 	}
-	if a.view == "desktop:installed" {
-		return a.desktopInstalled(gtx)
+	if a.searching() {
+		return a.searchPage(gtx)
 	}
-	if isDesktopView(a.view) || (a.view == viewCreators && a.desktopSelected != "") {
-		return a.desktopPage(gtx)
+	if a.desktopSelected != "" && a.sourceChoices().Customisations {
+		for _, e := range a.desktopEntries {
+			if e.ID() == a.desktopSelected {
+				return a.desktopDetail(gtx, e)
+			}
+		}
+		a.desktopSelected = ""
 	}
 	if a.selectedID != "" {
 		if item, ok := a.catalog.App(a.selectedID); ok && a.softwareVisible(item) {
@@ -874,9 +752,19 @@ func (a *App) body(gtx layout.Context) layout.Dimensions {
 		}
 		a.selectedID = ""
 	}
+	if a.view == "desktop:installed" {
+		return a.desktopInstalled(gtx)
+	}
+	if isDesktopView(a.view) {
+		return a.desktopPage(gtx)
+	}
 	switch a.view {
 	case viewCreators:
 		return a.creatorPage(gtx)
+	case viewDevApps:
+		return a.devAppsPage(gtx)
+	case viewDownloads:
+		return a.downloadsPage(gtx)
 	case viewPreferences:
 		return a.settingsView(gtx)
 	case viewInstalled:
@@ -894,112 +782,17 @@ func (a *App) body(gtx layout.Context) layout.Dimensions {
 }
 
 func (a *App) appGrid(gtx layout.Context, apps []model.Application) layout.Dimensions {
-	columns := 3
-	if gtx.Constraints.Max.X < gtx.Dp(unit.Dp(760)) {
-		columns = 2
-	}
-	if gtx.Constraints.Max.X < gtx.Dp(unit.Dp(520)) {
-		columns = 1
-	}
-	rows := (len(apps) + columns - 1) / columns
-	promos := a.communityPromotions()
-	count := rows
-	if len(promos) > 0 {
-		count++
-	}
-	return a.scrollList(gtx, &a.list, count, func(gtx layout.Context, row int) layout.Dimensions {
-		if row == rows {
-			gtx.Constraints.Min.Y = 0
-			gtx.Constraints.Max.Y = gtx.Dp(480)
-			return a.communityFooter(gtx, promos)
-		}
-		gtx.Constraints.Min.Y = 0
-		gtx.Constraints.Max.Y = gtx.Dp(unit.Dp(250))
-		children := make([]layout.FlexChild, 0, columns)
-		for col := 0; col < columns; col++ {
-			idx := row*columns + col
-			if idx >= len(apps) {
-				children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{} }))
-				continue
-			}
-			item := apps[idx]
-			children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				right := unit.Dp(0)
-				if col < columns-1 {
-					right = unit.Dp(10)
-				}
-				gridStart := a.motionStart
-				if a.browseCatMotion.After(gridStart) {
-					gridStart = a.browseCatMotion
-				}
-				return layout.Inset{Right: right, Bottom: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return a.staggerReveal(gtx, gridStart, idx, 0, 14, 260*time.Millisecond, 26*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
-						return a.appCard(gtx, item)
-					})
-				})
-			}))
-		}
-		return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, children...)
-	})
-}
-
-func (a *App) appCard(gtx layout.Context, item model.Application) layout.Dimensions {
-	a.loadIcon(item)
-	click := a.cardClick(item)
-	if click.Clicked(gtx) {
-		a.openDetail(item)
-	}
-	height := unit.Dp(174)
-	gtx.Constraints.Min.Y = gtx.Dp(height)
-	gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
-	focused := gtx.Focused(click)
-	hp := a.hoverProgress(gtx, "app:"+item.ID, click.Hovered() || focused)
-	bg := blendColor(colors.surface2, colors.accent, 0.08*float64(hp))
-	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return a.hoverLift(gtx, "app:"+item.ID, click, func(gtx layout.Context) layout.Dimensions {
-			return roundedBackground(gtx, bg, unit.Dp(8), func(gtx layout.Context) layout.Dimensions {
-				return layout.UniformInset(unit.Dp(16)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.applicationIcon(gtx, item, 72) }),
-								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-									text := ""
-									if a.appInstalled(item.ID) {
-										text = "Installed"
-									}
-									if item.Ecosystem != nil && !item.Supports(a.selected) {
-										text = item.Ecosystem.Status
-									}
-									return layout.E.Layout(gtx, label(a.theme, unit.Sp(11), text, colors.subtle).Layout)
-								}),
-							)
-						}),
-						layout.Rigid(layout.Spacer{Height: unit.Dp(14)}.Layout),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							l := heading(a.theme, unit.Sp(16), item.Name, colors.bright)
-							l.MaxLines = 1
-							return l.Layout(gtx)
-						}),
-						layout.Rigid(layout.Spacer{Height: unit.Dp(5)}.Layout),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							text := a.providerName(item)
-							if item.Ecosystem != nil && !item.Supports(a.selected) {
-								text = "By Ryoku"
-							}
-							if click.Hovered() || focused {
-								text = item.Summary
-							}
-							l := label(a.theme, unit.Sp(12), text, colors.subtle)
-							l.MaxLines = 1
-							return l.Layout(gtx)
-						}),
-					)
-				})
+	cols := tileColumns(gtx)
+	return a.scrollList(gtx, &a.list, (len(apps)+cols-1)/cols, func(gtx layout.Context, row int) layout.Dimensions {
+		return cellRow(gtx, cols, row*cols, len(apps), func(gtx layout.Context, i int) layout.Dimensions {
+			return a.staggerReveal(gtx, a.motionStart, i, 0, 14, 260*time.Millisecond, 26*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
+				return a.appCard(gtx, apps[i])
 			})
 		})
 	})
 }
+
+var iconInbox = kit.Icon(symbols.Inbox)
 
 func initials(name string) string {
 	parts := strings.Fields(strings.TrimSpace(name))
@@ -1020,149 +813,13 @@ func initials(name string) string {
 	return strings.ToUpper(string([]rune{runes[0], second[0]}))
 }
 
-func variantName(variant model.Variant) string {
-	if strings.TrimSpace(variant.Label) != "" {
-		return variant.Label
-	}
-	return variant.Kind.DisplayName()
-}
-
-func (a *App) providerName(item model.Application) string {
-	variants := item.Variants[a.selected]
-	idx := a.defaultVariant(item)
-	if idx < 0 || idx >= len(variants) {
-		return "Unavailable"
-	}
-	if !a.service.VariantAvailable(a.selected, variants[idx]) {
-		return "Unavailable"
-	}
-	return variantName(variants[idx])
-}
-
 func (a *App) appInstalled(appID string) bool {
 	_, ok := a.installedIDs[appID]
 	return ok
 }
 
-func (a *App) openDetail(item model.Application) {
-	if !a.softwareVisible(item) {
-		return
-	}
-	a.selectedID = item.ID
-	a.galleryIndex = 0
-	a.galleryFrom = 0
-	a.galleryMotionStart = time.Time{}
-	a.appDetailMotionStart = time.Now()
-	if a.variantSelection == nil {
-		a.variantSelection = map[string]int{}
-	}
-	a.variantSelection[item.ID] = a.preferredVariant(item)
-	a.pending = nil
-	a.detailList.Position = layout.Position{}
-	a.appRailList.Position = layout.Position{}
-	a.inspect(item)
-	a.loadMetadata(item)
-}
-
-func (a *App) footer(gtx layout.Context) layout.Dimensions {
-	status := ""
-	statusColor := colors.dim
-	if a.catalogLoading {
-		status = "Syncing catalogue"
-		statusColor = colors.subtle
-	} else if a.scanBusy {
-		status = "Checking installed applications"
-		statusColor = colors.subtle
-	} else if a.busy {
-		status = "Working"
-		statusColor = colors.subtle
-	} else if a.statusBad && a.status != "" {
-		status = a.status
-		statusColor = colors.bad
-	}
-	if status == "" {
-		return layout.Dimensions{}
-	}
-	return layout.Inset{Top: unit.Dp(8), Bottom: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		l := label(a.theme, unit.Sp(11), status, statusColor)
-		l.MaxLines = 1
-		return l.Layout(gtx)
-	})
-}
-
 func (a *App) detail(gtx layout.Context, item model.Application) layout.Dimensions {
 	return a.applicationDetail(gtx, item)
-}
-
-func (a *App) actionArea(gtx layout.Context, item model.Application, selected int) layout.Dimensions {
-	if selected < 0 || selected >= len(item.Variants[a.selected]) {
-		if item.Ecosystem != nil && !item.Supports(a.selected) {
-			return a.empty(gtx, strings.ToUpper(item.Ecosystem.Status), item.Ecosystem.Reason)
-		}
-		if item.Ecosystem != nil && item.Ecosystem.Independent {
-			return a.empty(gtx, "NIX REQUIRED", "Install Nix using Settings, then return here to install this application.")
-		}
-		return a.empty(gtx, "NO INSTALL SOURCE", "No compatible installation source is available on this machine.")
-	}
-	if a.busy {
-		return a.compactActionButton(gtx, "WORKING…", false)
-	}
-	variant := item.Variants[a.selected][selected]
-	if variant.Kind == model.ProviderNixConfig && a.host.Distro == model.DistroNixOS && a.variantEnabled(variant) {
-		if a.actionButton.Clicked(gtx) {
-			a.showConfig = !a.showConfig
-		}
-		return button(a.theme, &a.actionButton, "View configuration", true).Layout(gtx)
-	}
-	if a.isChecking(item.ID) {
-		return a.compactActionButton(gtx, "CHECKING INSTALLATION…", false)
-	}
-
-	if !a.service.VariantAvailable(a.selected, variant) || !a.variantEnabled(variant) {
-		title := "NOT AVAILABLE ON THIS HOST"
-		message := "Choose another installation source for this system."
-		if item.Ecosystem != nil && item.Ecosystem.Independent {
-			title, message = "NIX REQUIRED", "Install Nix using the command in Settings, then return here. This project has no Flatpak package."
-		}
-		return boxed(gtx, colors.surface2, colors.line, unit.Dp(12), func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(mediumLabel(a.theme, unit.Sp(9), title, colors.subtle).Layout),
-				layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
-				layout.Rigid(label(a.theme, unit.Sp(11), message, colors.dim).Layout),
-			)
-		})
-	}
-
-	isInstalled := a.service.VariantInstalled(item.ID, selected)
-	op := provider.Install
-	labelText := "INSTALL"
-	variantIndex := selected
-	if isInstalled {
-		if a.view == viewUpdates && a.hasUpdate(item.ID, selected) {
-			op = provider.Update
-			labelText = "UPDATE"
-		} else {
-			op = provider.Remove
-			labelText = "REMOVE"
-		}
-	}
-	if a.actionButton.Clicked(gtx) {
-		plan, err := a.service.Plan(item, a.selected, variantIndex, op)
-		if err != nil {
-			a.status, a.statusBad = err.Error(), true
-		} else {
-			a.pending = &plan
-		}
-	}
-	return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.X = 0
-			style := button(a.theme, &a.actionButton, labelText, op != provider.Remove)
-			style.Inset = layout.Inset{Top: unit.Dp(9), Bottom: unit.Dp(9), Left: unit.Dp(24), Right: unit.Dp(24)}
-			return style.Layout(gtx)
-		}),
-		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: gtx.Constraints.Min} }),
-	)
 }
 
 func (a *App) nixConfigGuide(gtx layout.Context, variant model.Variant) layout.Dimensions {
@@ -1176,12 +833,12 @@ func (a *App) nixConfigGuide(gtx layout.Context, variant model.Variant) layout.D
 	}
 	return boxed(gtx, colors.surface2, colors.line, unit.Dp(14), func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(mediumLabel(a.theme, unit.Sp(10), "ADD TO YOUR NIXOS CONFIG", colors.bright).Layout),
+			layout.Rigid(mediumLabel(a.theme, unit.Sp(10), caps("Add to your NixOS config"), colors.bright).Layout),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 			layout.Rigid(label(a.theme, unit.Sp(10), "Put this in whichever module owns your system packages:", colors.subtle).Layout),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(9)}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return boxed(gtx, colors.bg, colors.line, unit.Dp(12), func(gtx layout.Context) layout.Dimensions {
+				return codeBox(gtx, 12, func(gtx layout.Context) layout.Dimensions {
 					l := label(a.theme, unit.Sp(11), snippet, colors.bright)
 					l.Font.Typeface = font.Typeface("SpaceMono Nerd Font, monospace")
 					return l.Layout(gtx)
@@ -1254,82 +911,22 @@ func (a *App) defaultVariant(item model.Application) int {
 	return -1
 }
 
-func (a *App) planPanel(gtx layout.Context, plan provider.Plan) layout.Dimensions {
-	return boxed(gtx, colors.surface, colors.strong, unit.Dp(18), func(gtx layout.Context) layout.Dimensions {
-		children := []layout.FlexChild{
-			layout.Rigid(label(a.theme, unit.Sp(10), "CONFIRM TRANSACTION", colors.bright).Layout),
-			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
-			layout.Rigid(label(a.theme, unit.Sp(17), plan.Summary(), colors.bright).Layout),
-			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
-			layout.Rigid(label(a.theme, unit.Sp(13), preferredFallbackText(a.state.Data.PreferredProvider, plan.Variant.Kind), colors.subtle).Layout),
-			layout.Rigid(layout.Spacer{Height: unit.Dp(12)}.Layout),
-		}
-		if a.advanced.Value {
-			for _, step := range plan.Steps {
-				step := step
-				children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					prefix := "• "
-					if step.Elevated {
-						prefix = "◆ "
-					}
-					return layout.Inset{Bottom: unit.Dp(5)}.Layout(gtx, label(a.theme, unit.Sp(11), prefix+step.Title, colors.subtle).Layout)
-				}))
-			}
-		}
-		for _, warning := range plan.Warnings {
-			warning := warning
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, label(a.theme, unit.Sp(10), "!  "+warning, colors.gold).Layout)
-			}))
-		}
-		children = append(children,
-			layout.Rigid(layout.Spacer{Height: unit.Dp(14)}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if a.confirmButton.Clicked(gtx) && !a.busy {
-					a.execute(plan)
-					a.pending = nil
-				}
-				if a.cancelButton.Clicked(gtx) {
-					a.pending = nil
-				}
-				return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-					layout.Rigid(button(a.theme, &a.confirmButton, "CONFIRM", true).Layout),
-					layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
-					layout.Rigid(button(a.theme, &a.cancelButton, "CANCEL", false).Layout),
-				)
-			}),
-		)
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-	})
-}
-
 func (a *App) installedView(gtx layout.Context) layout.Dimensions { return a.management(gtx, false) }
 
 func (a *App) updatesView(gtx layout.Context) layout.Dimensions { return a.management(gtx, true) }
 
 func (a *App) empty(gtx layout.Context, title, body string) layout.Dimensions {
-	return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(unit.Dp(520)))
-		return boxed(gtx, colors.surface2, colors.line, unit.Dp(24), func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(label(a.theme, unit.Sp(18), title, colors.bright).Layout),
-				layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
-				layout.Rigid(label(a.theme, unit.Sp(12), body, colors.dim).Layout),
-			)
-		})
-	})
+	return kit.Empty{Icon: iconInbox, Title: title, Body: body}.Layout(gtx, sharedTheme)
 }
 
-func (a *App) statusBar(gtx layout.Context) layout.Dimensions {
-	if a.status == "" {
-		return layout.Dimensions{}
+// codeBox holds text to copy, a step darker than the card around it.
+func codeBox(gtx layout.Context, inset unit.Dp, content layout.Widget) layout.Dimensions {
+	corner, border := float32(8), colors.line
+	if !engraved() {
+		corner = sharedTheme.Spec().Corner.Field
 	}
-	c := colors.ok
-	if a.statusBad {
-		c = colors.bad
-	}
-	return layout.Inset{Top: unit.Dp(12)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return boxed(gtx, colors.surface2, c, unit.Dp(9), label(a.theme, unit.Sp(10), a.status, c).Layout)
+	return surface(gtx, colors.bg, border, corner, func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(inset).Layout(gtx, content)
 	})
 }
 
@@ -1359,35 +956,6 @@ func (a *App) inspect(item model.Application) {
 	}()
 }
 
-func (a *App) execute(plan provider.Plan) {
-	if plan.Operation != provider.Remove && !a.variantEnabled(plan.Variant) {
-		a.status, a.statusBad = "This installation source is disabled.", true
-		return
-	}
-	if os.Getenv("RYOSTORE_APP_PREVIEW") == "1" {
-		a.status, a.statusBad = "Software changes are disabled in the preview build.", true
-		return
-	}
-	if a.busy || a.desktopJob != "" {
-		return
-	}
-	a.busy = true
-	a.transactionApp = plan.AppID
-	a.failedPlan = nil
-	a.transactionOutput = ""
-	a.status = plan.Summary()
-	a.statusBad = false
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-		defer cancel()
-		output, err := a.service.Execute(ctx, plan)
-		a.txCh <- txResult{plan: plan, output: output, err: err}
-		if a.win != nil {
-			a.win.Invalidate()
-		}
-	}()
-}
-
 func (a *App) mergeCatalog(apps []model.Application) {
 	const chunkSize = 512
 	for start := 0; start < len(apps); start += chunkSize {
@@ -1400,6 +968,7 @@ func (a *App) mergeCatalog(apps []model.Application) {
 }
 
 func (a *App) startCatalogRefresh() {
+	a.loadInstallCounts()
 	if a.softwareStarted == nil {
 		a.softwareStarted = map[model.ProviderKind]bool{}
 	}
@@ -1464,6 +1033,7 @@ func (a *App) startScan(checkUpdates bool) {
 		return
 	}
 	if a.scanBusy {
+		a.scanAgain = true
 		a.scanUpdatesRequested = a.scanUpdatesRequested || checkUpdates
 		return
 	}
@@ -1476,18 +1046,27 @@ func (a *App) startScan(checkUpdates bool) {
 		if checkUpdates && ctx.Err() == nil {
 			updates = a.service.ScanUpdates(ctx, a.host.Distro, installed)
 		}
-		a.scanCh <- scanResult{installed: installed, updates: updates}
+		a.scanCh <- scanResult{installed: installed, updates: updates, checked: checkUpdates}
 		if a.win != nil {
 			a.win.Invalidate()
 		}
 	}()
 }
 
+// loadMetadata fetches what an app's page shows: its words and every picture.
 func (a *App) loadMetadata(item model.Application) {
 	a.loadIcon(item)
 	a.loadApplicationScreenshots(item)
+	a.fetchMetadata(item)
+	if data, ok := a.metadataFor(item.ID); ok {
+		a.loadMediaFromMetadata(item.ID, data)
+	}
+}
+
+// fetchMetadata asks Flathub about an app once.
+func (a *App) fetchMetadata(item model.Application) {
 	packageID := flatpakID(item)
-	if packageID == "" {
+	if packageID == "" || a.win == nil {
 		return
 	}
 	a.mu.Lock()
@@ -1503,15 +1082,10 @@ func (a *App) loadMetadata(item model.Application) {
 		return
 	}
 	go func(appID, flatpakID string) {
+		metadataSlots <- struct{}{}
+		defer func() { <-metadataSlots }()
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
-		select {
-		case metadataSlots <- struct{}{}:
-			defer func() { <-metadataSlots }()
-		case <-ctx.Done():
-			a.metadataCh <- metadataResult{appID: appID, err: ctx.Err()}
-			return
-		}
 		data, cached := metadata.LoadAppCache(flatpakID)
 		var err error
 		if !cached {
@@ -1581,13 +1155,6 @@ func uniqueApplicationsFromUpdates(items []service.Update) []model.Application {
 		out = append(out, item.App)
 	}
 	return out
-}
-
-func firstCategory(item model.Application) string {
-	if len(item.Categories) == 0 {
-		return "App"
-	}
-	return item.Categories[0]
 }
 
 func formatCount(value int) string {

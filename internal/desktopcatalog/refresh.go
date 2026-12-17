@@ -13,7 +13,7 @@ import (
 )
 
 // Refresh leaves the packaged snapshot ready for offline browsing if the
-// helper cannot fetch and validate the official subshell registry.
+// helper cannot fetch and validate the official registries.
 func Refresh(ctx context.Context) ([]Entry, error) {
 	if os.Getenv("RYOSTORE_APP_PREVIEW") == "1" {
 		return nil, fmt.Errorf("store access disabled in preview")
@@ -29,6 +29,8 @@ func Refresh(ctx context.Context) ([]Entry, error) {
 	var result struct {
 		Base     string
 		Registry json.RawMessage
+		Rices    []Release
+		Pins     map[string]Pin
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
@@ -36,7 +38,39 @@ func Refresh(ctx context.Context) ([]Entry, error) {
 	if result.Base == "" {
 		return nil, fmt.Errorf("missing catalogue source")
 	}
-	return mergeRegistry(result.Registry, result.Base)
+	entries, err := mergeRegistry(result.Registry, result.Base)
+	if err != nil {
+		return nil, err
+	}
+	rices, err := ParseRices(result.Rices)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range rices {
+		e.Release.StoreBase = result.Base
+		entries = append(entries, e)
+	}
+	return applyPins(entries, result.Base, result.Pins), nil
+}
+
+// Pin is where tracks.json put one item: the commit its files and artwork
+// come from, and whether only the unstable track has it.
+type Pin struct {
+	Base     string
+	Unstable bool
+}
+
+// applyPins points each release taken from the catalogue at its pinned
+// commit. Releases kept from the packaged snapshot stay as they are.
+func applyPins(entries []Entry, base string, pins map[string]Pin) []Entry {
+	for i := range entries {
+		r := &entries[i].Release
+		pin, ok := pins[entries[i].ProductCategory()+"/"+r.ID]
+		if ok && r.StoreBase == base && storeorigin.IsPinnedURL(pin.Base) {
+			r.StoreBase, r.Unstable = pin.Base, pin.Unstable
+		}
+	}
+	return entries
 }
 
 func mergeRegistry(raw []byte, base string) ([]Entry, error) {
@@ -57,20 +91,18 @@ func mergeRegistry(raw []byte, base string) ([]Entry, error) {
 		}
 	}
 	selected := make(map[string]bool)
-	paused := make(map[string]Release)
+	latest := make(map[string]Release)
 	for _, e := range remote {
 		if e.Part != "" {
 			continue
 		}
 		r := e.Release
 		old, exists := local[r.ID]
-		if r.DownloadPaused {
-			paused[r.ID] = r
-		}
+		latest[r.ID] = r
 		// The app can ship a newer revision or curated fixes to the same
 		// version. Keep those local payloads unless a mirror was selected.
 		selected[r.ID] = !exists || (old.ManifestSHA != r.ManifestSHA &&
-			(base != storeorigin.Base || storeorigin.Newer(r.Version, old.Version)))
+			(!storeorigin.IsOfficialURL(base) || storeorigin.Newer(r.Version, old.Version)))
 	}
 	entries := make([]Entry, 0, len(bundled)+len(remote))
 	for _, e := range remote {
@@ -79,6 +111,9 @@ func mergeRegistry(raw []byte, base string) ([]Entry, error) {
 		}
 		e.Release.StoreBase = base
 		e.Release.ArtworkByPart = local[e.Release.ID].ArtworkByPart
+		if e.Release.License == "" {
+			e.Release.License = local[e.Release.ID].License
+		}
 		entries = append(entries, e)
 	}
 	for _, e := range bundled {
@@ -86,9 +121,17 @@ func mergeRegistry(raw []byte, base string) ([]Entry, error) {
 			if selected[e.Release.ID] {
 				continue
 			}
-			if pause, ok := paused[e.Release.ID]; ok {
-				e.Release.DownloadPaused = true
-				e.Release.DownloadPauseReason = pause.DownloadPauseReason
+			r := &e.Release
+			if update, ok := latest[r.ID]; ok {
+				if update.DownloadPaused {
+					r.DownloadPaused = true
+					r.DownloadPauseReason = update.DownloadPauseReason
+				}
+				// Credits can change without a payload update. Keep the local install and artwork.
+				if storeorigin.IsOfficialURL(base) && update.Version == r.Version {
+					r.Author, r.Origin, r.Upstream = update.Author, update.Origin, update.Upstream
+					r.Description, r.Official = update.Description, update.Official
+				}
 			}
 		}
 		entries = append(entries, e)

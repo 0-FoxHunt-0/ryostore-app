@@ -5,7 +5,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -32,11 +34,18 @@ type Part struct {
 }
 
 type Release struct {
-	StoreBase     string              `json:"-"`
+	StoreBase string `json:"-"`
+	// Unstable is a release only the unstable track has, offered to a stable
+	// machine. The Store marks it and asks before installing it.
+	Unstable      bool                `json:"-"`
 	ID            string              `json:"id"`
 	Name          string              `json:"name"`
 	Version       string              `json:"version"`
 	Author        string              `json:"author"`
+	Official      bool                `json:"official"`
+	Upstream      string              `json:"upstream"`
+	Origin        string              `json:"origin"`
+	License       string              `json:"license"`
 	Summary       string              `json:"summary"`
 	Description   string              `json:"description"`
 	Path          string              `json:"path"`
@@ -63,7 +72,7 @@ type Entry struct {
 type Category struct{ ID, Label string }
 
 var Categories = []Category{
-	{"subshells", "Subshells"}, {"bar", "Bars"}, {"colorscheme", "Colour themes"},
+	{"subshells", "Subshells"}, {"rice", "Rices"}, {"bar", "Bars"}, {"colorscheme", "Colour themes"},
 	{"launcher", "App launchers"}, {"desktopWidgets", "Widgets"}, {"dock", "Docks"},
 	{"fastfetch", "Fastfetch"}, {"lockscreen", "Lock screens"}, {"settings", "Settings panels"}, {"notification", "Notifications"},
 	{"preset", "Presets"}, {"wallpaperPicker", "Wallpaper pickers"},
@@ -83,6 +92,22 @@ func validPath(value string) bool {
 func digest(value string) bool {
 	b, err := hex.DecodeString(value)
 	return err == nil && len(b) == 32
+}
+
+var addressPattern = regexp.MustCompile(`\s*<[^>]*>`)
+
+// UnmarshalJSON leaves out the address some manifests carry after the author,
+// and an upstream a browser should not be handed.
+func (r *Release) UnmarshalJSON(data []byte) error {
+	type plain Release
+	if err := json.Unmarshal(data, (*plain)(r)); err != nil {
+		return err
+	}
+	r.Author = addressPattern.ReplaceAllString(r.Author, "")
+	if u, err := url.Parse(r.Upstream); err != nil || u.Scheme != "https" || u.Host == "" {
+		r.Upstream = ""
+	}
+	return nil
 }
 
 func Load() ([]Entry, error) {
@@ -159,6 +184,21 @@ func ParseLockscreens(data []byte) ([]Entry, error) {
 	return entries, nil
 }
 
+// ParseRices reads the looks people sent in. None ship with the app, so an
+// empty list is fine.
+func ParseRices(releases []Release) ([]Entry, error) {
+	seen := map[string]bool{}
+	var entries []Entry
+	for _, r := range releases {
+		if !validPath(r.ID) || strings.Contains(r.ID, "/") || r.Name == "" || r.Version == "" || r.Path != "rices/"+r.ID || !validPath(r.Manifest) || !digest(r.ManifestSHA) || seen[r.ID] || len(r.Parts) > 0 {
+			return nil, fmt.Errorf("invalid rice %q", r.ID)
+		}
+		seen[r.ID] = true
+		entries = append(entries, Entry{Release: r, Category: "rice", Name: r.Name})
+	}
+	return entries, nil
+}
+
 func ParseFastfetch(data []byte) ([]Entry, error) {
 	var doc struct{ Fastfetch []Release }
 	if err := json.Unmarshal(data, &doc); err != nil {
@@ -219,12 +259,27 @@ func Parse(data []byte) ([]Entry, error) {
 	return entries, nil
 }
 
+// LicenseURL is the licence file of the copy this entry installs.
+func (e Entry) LicenseURL() string {
+	base := e.Release.StoreBase
+	if base == "" {
+		base = "https://github.com/Ryoku-dev/ryostore-app/blob/main/content"
+	}
+	if !strings.HasPrefix(base, "https://") {
+		return ""
+	}
+	return base + "/" + e.Release.Path + "/LICENSE"
+}
+
 func (e Entry) ProductCategory() string {
 	if e.Category == "lockscreen" && e.Part == "" {
 		return "lockscreens"
 	}
 	if e.Category == "fastfetch" {
 		return "fastfetch"
+	}
+	if e.Category == "rice" {
+		return "rices"
 	}
 	return "subshells"
 }
@@ -236,6 +291,9 @@ func (e Entry) CreditID() string {
 	if e.Category == "fastfetch" {
 		return "fastfetch:" + e.Release.ID
 	}
+	if e.Category == "rice" {
+		return "rices:" + e.Release.ID
+	}
 	return "desktop:" + e.Release.ID
 }
 
@@ -245,6 +303,9 @@ func (e Entry) ID() string {
 	}
 	if e.Category == "fastfetch" {
 		return "fastfetch:" + e.Release.ID
+	}
+	if e.Category == "rice" {
+		return "rices:" + e.Release.ID
 	}
 	return e.Release.ID + ":" + e.Part
 }

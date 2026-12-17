@@ -446,6 +446,12 @@ func installProductTransaction(ctx context.Context, cache *Cache, category strin
 		return beginProductRollback(journal, err)
 	}
 	_ = cleanupCommittedProductJournal(journal)
+	if fresh, ok := ctx.Value(installCountKey{category, entry.ID}).(*bool); ok && !hadReceipt && !hadDestination &&
+		!allowPaused && local == nil && source == "" &&
+		(len(parts.add) == 0 || (len(parts.add) == 1 && parts.add[0] == partDesktop)) &&
+		(category != "subshells" || !receiptExists("", "barstyles", entry.ID)) {
+		*fresh = true
+	}
 	if err := refreshInstalledFonts(receipt); err != nil {
 		fmt.Fprintf(os.Stderr, "ryostore: %s: its fonts were not updated: %v\n", label, err)
 	}
@@ -1195,7 +1201,8 @@ func fetchProductFileLive(ctx context.Context, cache *Cache, rel string, limit i
 }
 
 func fetchProductFileLiveProgress(ctx context.Context, cache *Cache, rel string, limit, base, total int64) ([]byte, error) {
-	if root, ok := localBase(cache.base); ok {
+	source := cache.baseFor(rel)
+	if root, ok := localBase(source); ok {
 		data, err := contentfs.ReadFile(root, rel)
 		if err != nil {
 			return nil, err
@@ -1206,16 +1213,10 @@ func fetchProductFileLiveProgress(ctx context.Context, cache *Cache, rel string,
 		reportProgress(ctx, "download", base+int64(len(data)), total)
 		return data, nil
 	}
-	url := cache.base + "/" + rel
-	separator := "?"
-	if strings.Contains(url, "?") {
-		separator = "&"
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s%s_=%d", url, separator, time.Now().UnixNano()), nil)
+	request, url, err := newCatalogRequest(ctx, source, rel)
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("Cache-Control", "no-cache")
 	response, err := cache.downloadClient().Do(request)
 	if err != nil {
 		return nil, err

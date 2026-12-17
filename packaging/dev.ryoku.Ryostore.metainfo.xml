@@ -8,10 +8,26 @@
   <description>
     <p>Ryostore presents native distro packages, Flatpaks, AppImages, Nix packages and curated upstream builds as one application catalogue.</p>
     <p>Applications with multiple valid providers appear once and let the user choose the installation source.</p>
+    <p>It also carries the Ryoku desktop: complete subshells, bars, docks, widgets and the people who make them.</p>
+    <p>Ryostore follows the style, colours, light or dark mode and motion setting chosen in Ryoku Settings: Lithic, Material, Adwaita or Fluent.</p>
   </description>
   <url type="homepage">https://github.com/aethctl/ryostore-app</url>
   <url type="bugtracker">https://github.com/aethctl/ryostore-app/issues</url>
-  <releases><release version="0.2.0" date="2026-11-01" /></releases>
+  <releases>
+    <release version="0.3.0" date="2026-12-14">
+      <description>
+        <p>A new look that is easier to find your way around.</p>
+        <ul>
+          <li>The sidebar groups everything into folders you can open and close</li>
+          <li>One search finds desktop items, apps and creators from anywhere</li>
+          <li>Every card shows who made it, with a button to get it</li>
+          <li>Creators have a front page of their own</li>
+          <li>Updates lists desktop items as well as apps</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-11-01" />
+  </releases>
   <launchable type="desktop-id">dev.ryoku.Ryostore.desktop</launchable>
   <developer id="dev.ryoku">
     <name>Ryoku</name>

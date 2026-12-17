@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/Ryoku-dev/ryostore-app/internal/contentfs"
 	"io"
 	"net/http"
 	"os"
@@ -11,6 +10,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Ryoku-dev/ryostore-app/internal/contentfs"
+	"github.com/Ryoku-dev/ryostore-app/internal/storeorigin"
 )
 
 // Cache is a source-scoped fetch for a catalogue base. It answers a repeated
@@ -34,8 +36,13 @@ type Cache struct {
 	// source is the user store this cache serves, empty for the official
 	// stores; products installed through it land under that store's namespace.
 	source string
-	mu     sync.Mutex
-	memo   map[string]memoEntry
+	// pins send an item's files ("category/id") to the commit tracks.json
+	// pinned it to, and registries replace a category's registry.json with the
+	// one rebuilt from tracks.json. Both stay empty without tracks.json.
+	pins       map[string]string
+	registries map[string][]byte
+	mu         sync.Mutex
+	memo       map[string]memoEntry
 }
 
 // memoEntry is a path's answer for this process: the bytes plus the source state
@@ -121,6 +128,9 @@ func (c *Cache) Fetch(ctx context.Context, rel string, refresh bool) ([]byte, So
 	if rel == "" || rel == "." || !filepath.IsLocal(rel) || filepath.Clean(rel) != rel {
 		return nil, SourceState{}, fmt.Errorf("invalid cache key %q", rel)
 	}
+	if data, ok := c.registries[rel]; ok {
+		return data, SourceState{}, nil
+	}
 	if !refresh {
 		c.mu.Lock()
 		e, ok := c.memo[rel]
@@ -182,30 +192,60 @@ func (c *Cache) readDisk(rel string) ([]byte, SourceState, bool) {
 // past maxBody is an error, not a truncated success, so it never replaces a
 // valid cache. Fetch layers the fallback source and disk archive on top.
 func (c *Cache) get(ctx context.Context, rel string) ([]byte, error) {
-	return getFrom(ctx, c.client, c.base, rel)
+	return getFrom(ctx, c.client, c.baseFor(rel), rel)
+}
+
+// baseFor is where rel is fetched from: the commit its item is pinned to, or
+// the cache's own base.
+func (c *Cache) baseFor(rel string) string {
+	if parts := strings.SplitN(rel, "/", 3); len(parts) == 3 {
+		if base, ok := c.pins[parts[0]+"/"+parts[1]]; ok {
+			return base
+		}
+	}
+	return c.base
+}
+
+// newCatalogRequest asks for base/rel. A branch gets a unique query and a
+// no-cache header so the raw GitHub CDN cannot serve a pre-push copy; a commit
+// never changes, so its URL stays plain and cacheable.
+func newCatalogRequest(ctx context.Context, base, rel string) (*http.Request, string, error) {
+	url := base + "/" + rel
+	if storeorigin.IsPinnedURL(base) {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		return request, url, err
+	}
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s%s_=%d", url, sep, time.Now().UnixNano()), nil)
+	if err != nil {
+		return nil, url, err
+	}
+	request.Header.Set("Cache-Control", "no-cache")
+	return request, url, nil
 }
 
 func getFrom(ctx context.Context, client *http.Client, base, rel string) ([]byte, error) {
+	return getFromLimit(ctx, client, base, rel, maxBody)
+}
+
+func getFromLimit(ctx context.Context, client *http.Client, base, rel string, limit int) ([]byte, error) {
 	if root, ok := localBase(base); ok {
 		data, err := contentfs.ReadFile(root, rel)
 		if err != nil {
 			return nil, err
 		}
-		if len(data) > maxBody {
-			return nil, fmt.Errorf("%s: response exceeds %d bytes", rel, maxBody)
+		if len(data) > limit {
+			return nil, fmt.Errorf("%s: response exceeds %d bytes", rel, limit)
 		}
 		return data, nil
 	}
-	url := base + "/" + rel
-	sep := "?"
-	if strings.Contains(url, "?") {
-		sep = "&"
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s%s_=%d", url, sep, time.Now().UnixNano()), nil)
+	req, url, err := newCatalogRequest(ctx, base, rel)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Cache-Control", "no-cache")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -214,12 +254,12 @@ func getFrom(ctx context.Context, client *http.Client, base, rel string) ([]byte
 	if resp.StatusCode != http.StatusOK {
 		return nil, &HTTPStatusError{URL: url, Status: resp.StatusCode}
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(b) > maxBody {
-		return nil, fmt.Errorf("%s: response exceeds %d bytes", url, maxBody)
+	if len(b) > limit {
+		return nil, fmt.Errorf("%s: response exceeds %d bytes", url, limit)
 	}
 	return b, nil
 }

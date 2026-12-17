@@ -1,7 +1,7 @@
 name: Nix package
 on:
   push:
-    branches: [main, 'feat/**', 'fix/**']
+    branches: [main, unstable-dev, 'feat/**', 'fix/**']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -20,8 +20,12 @@ jobs:
           done
           nix eval --raw .#checks.x86_64-linux.package-layout.drvPath
           nix eval --raw .#checks.x86_64-linux.optional-app-layout.drvPath
+      - name: Verify the Go vendor hash
+        run: nix develop -c bash scripts/test-nix-vendor.sh
       - name: Test Go code
         run: nix develop -c go test ./...
+      - name: Test update publication
+        run: bash scripts/test-publish-update.sh
       - name: Vet Go code
         run: nix develop -c go vet ./...
       - name: Test managed installer ownership and rollback
@@ -52,6 +56,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-dev libx11-xcb-dev libxcb1-dev libxcursor-dev libxfixes-dev libegl-dev libgles-dev libvulkan-dev libffi-dev jq
       - name: Build verified update bundle
+        env:
+          RYOSTORE_UPDATE_BRANCH: ${{ github.ref_name == 'unstable-dev' && 'unstable-dev' || 'main' }}
         run: scripts/build-update-bundle.sh "$GITHUB_SHA" "$RUNNER_TEMP/ryostore-linux-amd64.tar.gz"
       - name: Test update on Arch, Fedora and Void
         run: scripts/test-native-update.sh "$RUNNER_TEMP/ryostore-linux-amd64.tar.gz" "$GITHUB_SHA"
@@ -64,35 +70,25 @@ jobs:
           retention-days: 3
 
   publish-update:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/unstable-dev') && github.event_name != 'pull_request'
     needs: [package, native-update]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
     concurrency:
-      group: ryostore-update-publication
+      group: ryostore-update-publication-${{ github.ref_name }}
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: ryostore-native-update
           path: ${{ runner.temp }}
-      - name: Publish tested main revision
+      - name: Publish tested revision
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          tag="ryostore-$GITHUB_SHA"
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
-          [[ $latest == "$GITHUB_SHA" ]] || exit 0
-          if gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/release-status" 2>/dev/null; then
-            [[ $(<"$RUNNER_TEMP/release-status") == true ]] || exit 0
-            gh release upload "$tag" "$RUNNER_TEMP/ryostore-linux-amd64.tar.gz" --clobber
-          else
-            gh release create "$tag" "$RUNNER_TEMP/ryostore-linux-amd64.tar.gz" --draft --target "$GITHUB_SHA" --title "Ryostore ${GITHUB_SHA:0:8}" --notes "Tested automatic update from main."
-          fi
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
-          [[ $latest == "$GITHUB_SHA" ]] || exit 0
-          gh release edit "$tag" --draft=false --latest
+        run: scripts/publish-update.sh "$RUNNER_TEMP/ryostore-linux-amd64.tar.gz"

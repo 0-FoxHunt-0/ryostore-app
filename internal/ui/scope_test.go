@@ -1,8 +1,9 @@
 package ui
 
 import (
-	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"testing"
+
+	"github.com/Ryoku-dev/ryostore-app/internal/model"
 )
 
 func TestProviderMatchesHost(t *testing.T) {

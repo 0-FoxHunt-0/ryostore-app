@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // Standalone installs must verify existing files and never substitute an old
@@ -14,10 +16,16 @@ import (
 var standaloneContent bool
 
 func runBundledContent(args []string) error {
+	if len(args) > 0 && args[0] == "telemetry" {
+		return telemetry(args[1:])
+	}
+	if len(args) > 0 && args[0] == "record-install" {
+		return recordInstallCount(args[1:])
+	}
 	previous := standaloneContent
 	standaloneContent = true
 	defer func() { standaloneContent = previous }()
-	if len(args) > 0 && (args[0] == "store-registry" || args[0] == "install-store") {
+	if len(args) > 0 && (args[0] == "store-registry" || args[0] == "install-store" || args[0] == "install-rice") {
 		return runStoreContent(context.Background(), os.Stdout, args)
 	}
 	if len(args) < 2 {
@@ -137,10 +145,13 @@ func runBundledContent(args []string) error {
 	if (args[0] != "install" && args[0] != "install-fastfetch" && args[0] != "install-lockscreen") || len(args) < 5 {
 		return fmt.Errorf("invalid installation request")
 	}
-	return installRequestedProduct(ctx, cache, category, entries, args[2:])
+	return countRequestedInstall(ctx, cache, category, entries, args[2:], true)
 }
 
 func installRequestedProduct(ctx context.Context, cache *Cache, category string, entries []ProductEntry, request []string) error {
+	// the store can close or crash while this writes its progress to it
+	signal.Ignore(syscall.SIGPIPE)
+	ctx = withProgress(ctx, newProgressReporter(os.Stderr))
 	id, version, hash := request[0], request[1], request[2]
 	entry, err := findProductEntry(entries, id)
 	if err != nil {
@@ -166,7 +177,6 @@ func installRequestedProduct(ctx context.Context, cache *Cache, category string,
 			return fmt.Errorf("unknown part %q", key)
 		}
 	}
-	ctx = withProgress(ctx, newProgressReporter(os.Stderr))
 	if err := newShellItemProvider("subshells", cache).InstallParts(ctx, id, request[3:]); err != nil {
 		return err
 	}

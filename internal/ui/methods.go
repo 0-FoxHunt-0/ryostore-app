@@ -2,17 +2,21 @@ package ui
 
 import (
 	"fmt"
+	"image"
 	"time"
 
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
-	"gioui.org/widget"
 	"github.com/Ryoku-dev/ryostore-app/internal/catalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/symbols"
 )
+
+var iconChosen = kit.Icon(symbols.Check)
 
 func methodName(kind model.ProviderKind) string {
 	switch kind {
@@ -108,14 +112,14 @@ func (a *App) preferenceAvailable(kind model.ProviderKind) bool {
 	return a.service.VariantAvailable(a.selected, model.Variant{Kind: kind})
 }
 
-func (a *App) methodControl(item model.Application, index int) *widget.Clickable {
+func (a *App) methodControl(item model.Application, index int) *kit.Click {
 	if a.providerButtons == nil {
-		a.providerButtons = map[string]*widget.Clickable{}
+		a.providerButtons = map[string]*kit.Click{}
 	}
 	key := fmt.Sprintf("%s:%s:%d", item.ID, a.selected, index)
 	click := a.providerButtons[key]
 	if click == nil {
-		click = new(widget.Clickable)
+		click = new(kit.Click)
 		a.providerButtons[key] = click
 	}
 	return click
@@ -123,9 +127,8 @@ func (a *App) methodControl(item model.Application, index int) *widget.Clickable
 
 func (a *App) updateMethodSelection(gtx layout.Context, item model.Application) {
 	for index, variant := range item.Variants[a.selected] {
-		if a.methodControl(item, index).Clicked(gtx) && !a.busy && a.methodAvailable(variant) {
+		if a.methodControl(item, index).Clicked(gtx) && a.activeJob(item.ID) == nil && a.methodAvailable(variant) {
 			a.variantSelection[item.ID] = index
-			a.pending = nil
 			a.showConfig = false
 			gtx.Execute(op.InvalidateCmd{})
 		}
@@ -136,7 +139,7 @@ func (a *App) methodOption(gtx layout.Context, item model.Application, index int
 	variant := item.Variants[a.selected][index]
 	available := a.methodAvailable(variant)
 	click := a.methodControl(item, index)
-	if !available || a.busy {
+	if !available {
 		gtx = gtx.Disabled()
 	}
 	key := fmt.Sprintf("method:%s:%s:%d", item.ID, a.selected, index)
@@ -145,13 +148,14 @@ func (a *App) methodOption(gtx layout.Context, item model.Application, index int
 	}
 	tw := a.methodMotion[key]
 	if tw == nil {
-		tw = &anim.Tween{Duration: 200 * time.Millisecond, Ease: anim.EaseChisel}
+		tw = &anim.Tween{Ease: ease}
 		a.methodMotion[key] = tw
 	}
+	tw.Duration = took(200*time.Millisecond, sharedTheme.Spec().Motion.Select)
 	target := float32(0)
 	if selected {
 		target = 1
-	} else if available && (click.Hovered() || gtx.Focused(click)) {
+	} else if available && (lit(gtx, click)) {
 		target = 0.45
 	}
 	tw.Set(gtx, target)
@@ -167,7 +171,7 @@ func (a *App) methodOption(gtx layout.Context, item model.Application, index int
 			semantic.SelectedOp(selected).Add(gtx.Ops)
 			semantic.EnabledOp(available).Add(gtx.Ops)
 			return a.hoverLift(gtx, key, click, func(gtx layout.Context) layout.Dimensions {
-				return cutPanel(gtx, bg, border, 8, func(gtx layout.Context) layout.Dimensions {
+				dims := cutPanel(gtx, bg, border, 8, func(gtx layout.Context) layout.Dimensions {
 					return layout.UniformInset(unit.Dp(13)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						detail := methodDescription(variant.Kind)
 						name := methodName(variant.Kind)
@@ -178,13 +182,26 @@ func (a *App) methodOption(gtx layout.Context, item model.Application, index int
 						if !available {
 							detail = "Not available on this system."
 						}
-						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(heading(a.theme, unit.Sp(14), name, chooseColor(available, colors.bright, colors.subtle)).Layout),
-							layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
-							layout.Rigid(label(a.theme, unit.Sp(12), detail, colors.subtle).Layout),
-						)
+						words := func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+								layout.Rigid(heading(a.theme, unit.Sp(14), name, chooseColor(available, colors.bright, colors.subtle)).Layout),
+								layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
+								layout.Rigid(label(a.theme, unit.Sp(12), detail, colors.subtle).Layout),
+							)
+						}
+						if !selected || engraved() {
+							return words(gtx)
+						}
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, words), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(20), gtx.Dp(20)))
+							return kit.IconIn(sharedTheme, iconChosen).Layout(gtx, colors.accent)
+						}))
 					})
 				})
+				if selected && !engraved() {
+					kit.StrokePart(gtx, sharedTheme, image.Rectangle{Max: dims.Size}, sharedTheme.Spec().Corner.Card, colors.accent)
+				}
+				return dims
 			})
 		})
 	})

@@ -23,8 +23,8 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
-// settingsColumnMax is the widest the page's column grows: Lithic keeps a
-// settings page a readable column, centred, however wide the window is.
+// settingsColumnMax is the widest the page's column grows in Lithic, which keeps
+// a settings page a readable column, centred, however wide the window is.
 const settingsColumnMax = 960
 
 const (
@@ -41,21 +41,24 @@ const (
 	rowMethod
 	rowUpdates
 	rowCheck
+	rowSharing
+	rowInstallLog
 	settingsRowCount
 )
 
 // settingsPage holds the controls of the Settings page. Every control takes its
 // value from the application's state on each frame and writes it back the
 // moment it is changed, so nothing waits for a Save; each change says so on a
-// placard that offers Undo.
+// placard that offers Undo for reversible changes.
 type settingsPage struct {
 	rows                               [settingsRowCount]kit.SettingRow
-	motion, updates                    kit.Toggle
+	motion, updates, sharing           kit.Toggle
+	viewLog                            kit.Plaque
 	customisations, apps, nix, flatpak kit.Toggle
 	method                             kit.Segmented
 	openStyle, setup, check, nixCopy   kit.Plaque
 	notices                            kit.Placard
-	undo                               map[int]func()
+	actions                            map[int]func()
 	nixFound                           bool
 	nixCheckedAt                       time.Time
 }
@@ -80,28 +83,29 @@ var styleSettingsAvailable = sync.OnceValue(func() bool {
 // notify raises a placard for a change that was made, with Undo when the change
 // can be taken back.
 func (a *App) notify(now time.Time, text string, undo func()) {
+	a.notice(now, text, choose(undo != nil, "Undo", ""), undo)
+}
+
+// notice raises a placard with a button of its own, or none.
+func (a *App) notice(now time.Time, text, action string, do func()) {
 	s := &a.settings
-	action := ""
-	if undo != nil {
-		action = "Undo"
-	}
 	id := s.notices.Push(now, text, action)
-	if undo != nil {
-		if s.undo == nil || len(s.undo) > 32 {
-			s.undo = map[int]func(){}
+	if do != nil {
+		if s.actions == nil || len(s.actions) > 32 {
+			s.actions = map[int]func(){}
 		}
-		s.undo[id] = undo
+		s.actions[id] = do
 	}
 }
 
-// noticeLayer draws the placards over the whole window and runs the Undo of
-// the one that was pressed.
+// noticeLayer draws the placards over the whole window and does what the button
+// of the one that was pressed says.
 func (a *App) noticeLayer(gtx layout.Context) {
 	s := &a.settings
 	if id, ok := s.notices.Action(gtx); ok {
-		if undo := s.undo[id]; undo != nil {
-			delete(s.undo, id)
-			undo()
+		if do := s.actions[id]; do != nil {
+			delete(s.actions, id)
+			do()
 		}
 	}
 	s.notices.Layout(gtx, sharedTheme)
@@ -163,6 +167,9 @@ func (a *App) methodChoices() []model.ProviderKind {
 func (a *App) settingsView(gtx layout.Context) layout.Dimensions {
 	th := sharedTheme
 	updatesAvailable := a.pollUpdates(gtx)
+	for _, row := range []int{rowMotion, rowSetup, rowMethod, rowCheck} {
+		a.settings.rows[row].Last = true
+	}
 	parts := []func(gtx layout.Context, index, total int) layout.Dimensions{
 		func(gtx layout.Context, index, total int) layout.Dimensions {
 			return a.settingsAppearance(gtx, th, index, total)
@@ -177,6 +184,8 @@ func (a *App) settingsView(gtx layout.Context) layout.Dimensions {
 		})
 	}
 	parts = append(parts, func(gtx layout.Context, index, total int) layout.Dimensions {
+		return a.settingsPrivacy(gtx, th, index, total)
+	}, func(gtx layout.Context, index, total int) layout.Dimensions {
 		return a.settingsUpdates(gtx, th, index, total, updatesAvailable)
 	})
 	sections := []layout.Widget{a.settingsHead}
@@ -193,10 +202,14 @@ func (a *App) settingsView(gtx layout.Context) layout.Dimensions {
 // and reports the full width, so the list scrolls from anywhere in the window.
 func settingsColumn(gtx layout.Context, body layout.Widget) layout.Dimensions {
 	full := gtx.Constraints.Max.X
-	width := min(full, gtx.Dp(unit.Dp(settingsColumnMax)))
+	width := unit.Dp(settingsColumnMax)
+	if !engraved() {
+		width = unit.Dp(sharedTheme.Spec().Size.SettingsMediumMax)
+	}
+	column := min(full, gtx.Dp(width))
 	child := gtx
-	child.Constraints.Min.X, child.Constraints.Max.X = width, width
-	defer op.Offset(image.Pt((full-width)/2, 0)).Push(gtx.Ops).Pop()
+	child.Constraints.Min.X, child.Constraints.Max.X = column, column
+	defer op.Offset(image.Pt((full-column)/2, 0)).Push(gtx.Ops).Pop()
 	dims := body(child)
 	return layout.Dimensions{Size: image.Pt(full, dims.Size.Y)}
 }
@@ -207,7 +220,7 @@ func (a *App) settingsHead(gtx layout.Context) layout.Dimensions {
 		layout.Rigid(kit.Text(th, th.T.Sentence, th.R.Fg, "Settings")),
 		layout.Rigid(layout.Spacer{Height: th.Sp.S3}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "How Ryostore looks and where it finds software. Changes apply as you make them, and each one can be undone.")
+			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "How Ryostore looks and where it finds software. Changes apply as you make them.")
 		}),
 		layout.Rigid(layout.Spacer{Height: th.Sp.S5}.Layout),
 	)
@@ -448,8 +461,8 @@ func (a *App) settingsInstalling(gtx layout.Context, th *theme.Theme, index, tot
 		if len(kinds) == 1 {
 			row.Unavailable = "No other installation method is available on this system"
 		}
-		// five long names do not fit beside the text: they take the row's width
-		row.Stacked = len(kinds) > 3
+		// three long names do not fit beside the text: they take the row's width
+		row.Stacked = len(kinds) > 2
 		s.method.Labels, s.method.Selected = labels, selected
 		for row.Reset.Clicked(gtx) {
 			previous := saved
@@ -468,7 +481,7 @@ func (a *App) settingsInstalling(gtx layout.Context, th *theme.Theme, index, tot
 	})
 }
 
-// -- 04 Updates --
+// -- Updates --
 
 // pollUpdates collects the result of an update check and keeps the status
 // message fresh while the page is open. It reports whether updates exist at all

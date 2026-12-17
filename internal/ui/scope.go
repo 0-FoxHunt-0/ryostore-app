@@ -8,9 +8,9 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/unit"
-	"gioui.org/widget"
 
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 const sourceAll = "all"
@@ -135,7 +135,7 @@ func (a *App) sourceRail(gtx layout.Context) layout.Dimensions {
 func (a *App) sourceRailItem(gtx layout.Context, source sourceFilter) layout.Dimensions {
 	click := a.sourceButtons[source.ID]
 	if click == nil {
-		click = new(widget.Clickable)
+		click = new(kit.Click)
 		a.sourceButtons[source.ID] = click
 	}
 	if click.Clicked(gtx) {
@@ -143,7 +143,6 @@ func (a *App) sourceRailItem(gtx layout.Context, source sourceFilter) layout.Dim
 		a.category = "All"
 		a.view = viewBrowse
 		a.selectedID = ""
-		a.pending = nil
 		a.list.Position = layout.Position{}
 	}
 
@@ -159,68 +158,64 @@ func (a *App) sourceRailItem(gtx layout.Context, source sourceFilter) layout.Dim
 		meta = colors.accentInk
 	}
 
+	corner, hover, height := float32(8), colors.surface, unit.Dp(0)
+	if !engraved() {
+		// a menu's own chosen row
+		spec := sharedTheme.Spec()
+		corner, height = spec.Corner.MenuItem, unit.Dp(spec.Size.MenuItem)
+		bg = sharedTheme.Paint(spec.Paint.MenuOn, sharedTheme.R.Paint(spec.Paint.Menu))
+		hover = sharedTheme.Paint(spec.Paint.RowInk+"@0.08", sharedTheme.R.Paint(spec.Paint.Menu))
+		if active {
+			fg = sharedTheme.R.Paint(spec.Paint.MenuOnInk)
+			meta = fg
+		}
+	}
+
 	return layout.Inset{Bottom: unit.Dp(3)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			content := func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: unit.Dp(7), Bottom: unit.Dp(7), Left: unit.Dp(10), Right: unit.Dp(9)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-							l := mediumLabel(a.theme, unit.Sp(13), source.Label, fg)
-							if active {
-								l.Color = colors.accentInk
-								l.Font.Weight = font.Bold
-							}
-							return l.Layout(gtx)
-						}),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								l := mediumLabel(a.theme, unit.Sp(11), formatCount(count), meta)
+				gtx.Constraints.Min.Y = gtx.Dp(height)
+				return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: unit.Dp(7), Bottom: unit.Dp(7), Left: unit.Dp(10), Right: unit.Dp(9)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								l := mediumLabel(a.theme, unit.Sp(13), source.Label, fg)
 								if active {
-									l.Color = colors.accentInk
-									l.Font.Weight = font.SemiBold
+									l.Font.Weight = font.Bold
 								}
 								return l.Layout(gtx)
-							})
-						}),
-					)
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									l := mediumLabel(a.theme, unit.Sp(11), formatCount(count), meta)
+									if active {
+										l.Font.Weight = font.SemiBold
+									}
+									return l.Layout(gtx)
+								})
+							}),
+						)
+					})
 				})
 			}
 			if active {
-				return roundedBackground(gtx, bg, unit.Dp(6), content)
+				return surface(gtx, bg, color.NRGBA{}, corner, content)
 			}
-			if click.Hovered() {
-				return roundedBackground(gtx, colors.surface, unit.Dp(6), content)
+			if lit(gtx, click) {
+				return surface(gtx, hover, color.NRGBA{}, corner, content)
 			}
 			return content(gtx)
 		})
 	})
 }
 
-func (a *App) systemCard(gtx layout.Context) layout.Dimensions {
-	name := a.host.Distro.DisplayName()
-	if a.host.Distro == model.DistroUnknown {
-		name = "Unsupported host"
-	}
-	state := formatCount(a.catalogTotal) + " apps"
-	if a.catalogLoading {
-		state = "Catalogue syncing"
-	}
-	return boxed(gtx, colors.surface, colors.line, unit.Dp(10), func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(label(a.theme, unit.Sp(8), "THIS SYSTEM", colors.dim).Layout),
-			layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
-			layout.Rigid(mediumLabel(a.theme, unit.Sp(12), name, colors.bright).Layout),
-			layout.Rigid(layout.Spacer{Height: unit.Dp(5)}.Layout),
-			layout.Rigid(label(a.theme, unit.Sp(9), state, colors.dim).Layout),
-		)
-	})
-}
-
-func (a *App) compactActionButton(gtx layout.Context, text string, primary bool) layout.Dimensions {
+// busyButton stands where the action was while it runs.
+func (a *App) busyButton(gtx layout.Context, text string) layout.Dimensions {
 	return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = 0
-			style := button(a.theme, &a.actionButton, text, primary)
+			style := button(a.theme, &a.actionButton, text, false)
+			style.busy = true
 			style.Inset = layout.Inset{Top: unit.Dp(7), Bottom: unit.Dp(7), Left: unit.Dp(24), Right: unit.Dp(24)}
 			return style.Layout(gtx)
 		}),

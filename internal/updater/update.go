@@ -31,9 +31,14 @@ const maxExpanded = 1024 << 20
 var shaPattern = regexp.MustCompile("^[a-f0-9]{40}$")
 var digestPattern = regexp.MustCompile("^sha256:[a-f0-9]{64}$")
 
+// UnstableBranch publishes prereleases. A store built from it follows it.
+const UnstableBranch = "unstable-dev"
+
 type Config struct {
 	Revision, Mode, Edition, Base string
-	Root                          string
+	// Branch is the one this build came from, main when empty.
+	Branch string
+	Root   string
 }
 
 type generation struct {
@@ -69,7 +74,7 @@ var checkMu sync.Mutex
 var client = &http.Client{Timeout: 45 * time.Second}
 var apiBase = "https://api.github.com/repos/" + repo
 
-func Init(ctx context.Context, revision, mode string) Config {
+func Init(ctx context.Context, revision, mode, branch string) Config {
 	session, stopSession = context.WithCancel(ctx)
 	root := os.Getenv("XDG_DATA_HOME")
 	if root == "" {
@@ -86,7 +91,10 @@ func Init(ctx context.Context, revision, mode string) Config {
 	if value := os.Getenv("RYOSTORE_UPDATE_BASE"); shaPattern.MatchString(value) {
 		base = value
 	}
-	current = Config{Revision: revision, Mode: mode, Edition: edition, Base: base}
+	// What the store starts must not inherit it: a store opened from there after
+	// the system package changed would refuse every update.
+	_ = os.Unsetenv("RYOSTORE_UPDATE_BASE")
+	current = Config{Revision: revision, Mode: mode, Edition: edition, Base: base, Branch: branch}
 	if filepath.IsAbs(root) {
 		current.Root = filepath.Join(root, "ryostore-updates", mode+"-"+edition)
 	}
@@ -127,19 +135,34 @@ func SetAutomatic(enabled bool) error {
 
 func Revision() string { return current.Revision }
 
+const upToDate = "Latest tested Ryostore build installed."
+
+// reopen ends the message about a prepared update. A saved one is out of date
+// once the store has reopened, so only current.json decides whether to say it.
+const reopen = " ready. Reopen Ryostore to use it."
+
 func Message() string {
 	if !Available() {
 		return "Automatic updates are unavailable in development or preview builds."
 	}
-	if g, ok := current.active(); ok && g.Revision != current.Revision {
+	g, ok := current.active()
+	if ok && g.Revision != current.Revision {
 		if executablePresent(current.executable(g.Revision)) {
-			return "Update " + g.Revision[:8] + " ready. Reopen Ryostore to use it."
+			return "Update " + g.Revision[:8] + reopen
 		}
 		return "Saved update is missing its executable. Check for updates to repair it."
 	}
 	var s status
-	if readJSON(filepath.Join(current.Root, "status.json"), &s) == nil && s.Message != "" {
-		return s.Message
+	if readJSON(filepath.Join(current.Root, "status.json"), &s) == nil && s.Base == current.Base && s.Message != "" {
+		if !strings.HasSuffix(s.Message, reopen) {
+			return s.Message
+		}
+		if ok {
+			return upToDate
+		}
+		if shaPattern.MatchString(g.Revision) {
+			return "Update " + g.Revision[:8] + " could not start, so this build was kept. Waiting for a newer one."
+		}
 	}
 	return "Checks main for tested updates every 30 minutes while Ryostore is open."
 }
@@ -444,6 +467,83 @@ func ahead(ctx context.Context, base, head string) (bool, error) {
 	return result.Status == "ahead", err
 }
 
+// channelBranch is the branch this machine's Ryoku channel follows, so one
+// build can move from unstable-dev to main when the train promotes it. Empty
+// off Ryoku or on a desktop too old to answer; a variable so tests pick it.
+var channelBranch = sync.OnceValue(readChannelBranch)
+
+func readChannelBranch() string {
+	out, err := exec.Command("ryoku", "channel", "--json").Output()
+	var channel struct {
+		Channel string `json:"channel"`
+		Stable  bool   `json:"stable"`
+	}
+	if err != nil || json.Unmarshal(out, &channel) != nil || channel.Channel == "" {
+		return ""
+	}
+	if channel.Stable {
+		return "main"
+	}
+	return UnstableBranch
+}
+
+// branch is the machine's channel when it has one, else the branch the build
+// was made from.
+func (c Config) branch() string {
+	if branch := channelBranch(); branch != "" {
+		return branch
+	}
+	if c.Branch == UnstableBranch {
+		return UnstableBranch
+	}
+	return "main"
+}
+
+// newest is the release a branch published last: GitHub's latest for main, the
+// first prerelease of the list for the unstable branch. Main promotes an
+// unstable prerelease in place, so a published release listed above that
+// prerelease wins when it descends from it; a main-only build does not.
+func newest(ctx context.Context, branch string) (release, string, error) {
+	var list []release
+	if branch == UnstableBranch {
+		if err := getJSON(ctx, "/releases?per_page=30", &list); err != nil {
+			return release{}, "", err
+		}
+	} else {
+		var latest release
+		if err := getJSON(ctx, "/releases/latest", &latest); err != nil {
+			return release{}, "", err
+		}
+		list = []release{latest}
+	}
+	var published []release
+	for _, r := range list {
+		rev, ok := strings.CutPrefix(r.Tag, "ryostore-")
+		if !ok || !shaPattern.MatchString(rev) || r.Draft {
+			continue
+		}
+		if r.Prerelease != (branch == UnstableBranch) {
+			if branch == UnstableBranch {
+				published = append(published, r)
+			}
+			continue
+		}
+		for _, p := range published {
+			promoted := strings.TrimPrefix(p.Tag, "ryostore-")
+			if newer, err := ahead(ctx, rev, promoted); err != nil {
+				return release{}, "", err
+			} else if newer {
+				return p, promoted, nil
+			}
+		}
+		return r, rev, nil
+	}
+	if len(published) > 0 {
+		return published[0], strings.TrimPrefix(published[0].Tag, "ryostore-"), nil
+	}
+	return release{}, "", fmt.Errorf("No tested Ryostore update published")
+}
+
 func (c Config) check(ctx context.Context, force bool) (err error) {
 	if !c.usable() {
 		return fmt.Errorf("Updater unavailable")
@@ -479,7 +579,7 @@ func (c Config) check(ctx context.Context, force bool) (err error) {
 			return nil
 		}
 	}
-	message := "Latest tested Ryostore build installed."
+	message := upToDate
 	_ = writeJSON(path, status{Base: c.Base, Attempted: time.Now(), Message: "Checking for updates…"})
 	defer func() {
 		if err != nil {
@@ -496,13 +596,10 @@ func (c Config) check(ctx context.Context, force bool) (err error) {
 		}
 		_ = writeJSON(path, next)
 	}()
-	var r release
-	if err = getJSON(ctx, "/releases/latest", &r); err != nil {
+	name := c.branch()
+	r, rev, err := newest(ctx, name)
+	if err != nil {
 		return err
-	}
-	rev, ok := strings.CutPrefix(r.Tag, "ryostore-")
-	if !ok || !shaPattern.MatchString(rev) || r.Draft || r.Prerelease {
-		return fmt.Errorf("No tested Ryostore update published")
 	}
 	if _, e := os.Stat(filepath.Join(c.Root, "rejected-"+rev)); e == nil {
 		return fmt.Errorf("This build failed to launch; waiting for a newer revision")
@@ -519,17 +616,17 @@ func (c Config) check(ctx context.Context, force bool) (err error) {
 	if err != nil {
 		return err
 	}
-	// Always check main, including when no newer tested release exists.
+	// Always check the branch, including when no newer tested release exists.
 	var branch struct {
 		Commit struct {
 			SHA string `json:"sha"`
 		} `json:"commit"`
 	}
-	if err = getJSON(ctx, "/branches/main", &branch); err != nil {
+	if err = getJSON(ctx, "/branches/"+name, &branch); err != nil {
 		return err
 	}
 	if !shaPattern.MatchString(branch.Commit.SHA) {
-		return fmt.Errorf("Invalid main revision returned by GitHub")
+		return fmt.Errorf("Invalid %s revision returned by GitHub", name)
 	}
 	if !newer {
 		if branch.Commit.SHA != baseline {
@@ -538,21 +635,21 @@ func (c Config) check(ctx context.Context, force bool) (err error) {
 				return err
 			}
 			if pending {
-				message = "Newer main build " + branch.Commit.SHA[:8] + " exists, but no tested update has been published yet."
+				message = "Newer " + name + " build " + branch.Commit.SHA[:8] + " exists, but no tested update has been published yet."
 			} else {
-				message = "No newer tested update available. Main and the installed revision differ."
+				message = "No newer tested update available. The " + name + " branch and the installed revision differ."
 			}
 		}
 		return nil
 	}
-	// A release may only update to a commit on the official main branch.
+	// A release may only update to a commit on the official branch it follows.
 	if rev != branch.Commit.SHA {
 		ancestor, err := ahead(ctx, rev, branch.Commit.SHA)
 		if err != nil {
 			return err
 		}
 		if !ancestor {
-			return fmt.Errorf("Release is not on main")
+			return fmt.Errorf("Release is not on %s", name)
 		}
 	}
 	_ = writeJSON(path, status{Base: c.Base, Attempted: time.Now(), Message: "Preparing update " + rev[:8] + "…"})
@@ -566,7 +663,7 @@ func (c Config) check(ctx context.Context, force bool) (err error) {
 		return err
 	}
 	c.prune(rev, baseline, c.Revision)
-	message = "Update " + rev[:8] + " ready. Reopen Ryostore to use it."
+	message = "Update " + rev[:8] + reopen
 	return nil
 }
 

@@ -108,3 +108,14 @@ func TestFlathubSearchAllPages(t *testing.T) {
 		t.Fatalf("unexpected subcategories %#v", apps[1].SubCategories)
 	}
 }
+
+// Flathub wraps its source lines; only its tags start a new paragraph.
+func TestDescriptionsKeepTheirParagraphs(t *testing.T) {
+	got := cleanHTML("<p>Free 3D suite. It covers\n        the whole pipeline.</p>\n<p>Made by many.</p>\n<ul>\n  <li>Fast</li>\n  <li>Free &amp; open</li>\n</ul>\n<p>End.</p>")
+	if want := "Free 3D suite. It covers the whole pipeline.\n\nMade by many.\n\n• Fast\n• Free & open\n\nEnd."; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+	if got := cleanHTML("One line.\nAnother."); got != "One line.\n\nAnother." {
+		t.Errorf("plain text became %q", got)
+	}
+}

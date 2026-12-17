@@ -5,6 +5,9 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 revision=${1:?source revision}
 output=$(realpath -m "${2:?output archive}")
 [[ $revision =~ ^[0-9a-f]{40}$ ]]
+# the branch the built store follows for its own updates
+branch=${RYOSTORE_UPDATE_BRANCH:-main}
+[[ $branch == main || $branch == unstable-dev ]]
 [[ $(git -C "$root" rev-parse HEAD) == "$revision" ]]
 [[ -z $(git -C "$root" status --porcelain --untracked-files=normal) ]]
 stage=$(mktemp -d)
@@ -13,7 +16,7 @@ mkdir -p "$stage/bin" "$stage/share/ryostore"
 cd "$root"
 version=$(<VERSION)
 for program in ryostore-app ryostore-portable ryostore-nix ryostore-content; do
-  go build -trimpath -ldflags "-s -w -X main.version=$version -X main.revision=$revision -X main.updateMode=native" -o "$stage/bin/$program" "./cmd/$program"
+  go build -trimpath -ldflags "-s -w -X main.version=$version -X main.revision=$revision -X main.updateMode=native -X main.updateBranch=$branch" -o "$stage/bin/$program" "./cmd/$program"
 done
 printf '%s\n' '#!/bin/sh' 'exec "$(dirname "$0")/ryostore-app" "$@"' > "$stage/bin/ryomarket"
 chmod 755 "$stage/bin/ryomarket"

@@ -66,7 +66,7 @@ func TestLiveStoreTransaction(t *testing.T) {
 	entry := f.addCatalogueItem("subshells", "example", testShellManifest(), defaultShellFiles(), nil)
 	handler := http.FileServer(http.Dir(f.catalogue))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/subshells/") {
+		if !strings.HasPrefix(r.URL.Path, "/subshells/") && r.URL.Path != "/rices/registry.json" {
 			t.Errorf("request to unpublished path %q", r.URL.Path)
 			http.NotFound(w, r)
 			return
@@ -126,5 +126,30 @@ func TestLiveStoreTransaction(t *testing.T) {
 	t.Setenv("RYOSTORE_APP_PREVIEW", "1")
 	if err := runBundledContent(request); err == nil || !strings.Contains(err.Error(), "preview") {
 		t.Fatalf("preview accepted installation: %v", err)
+	}
+}
+
+func TestStoreServesRices(t *testing.T) {
+	setTransactionXDG(t)
+	root := riceStore(t)
+	writeShellTestFile(t, filepath.Join(root, "subshells", "registry.json"), `{"schema":1,"subshells":[]}`, 0o644)
+	t.Setenv("RYOSTORE_REVAMPED_BASE", root)
+	var out bytes.Buffer
+	if err := runStoreContent(context.Background(), &out, []string{"store-registry"}); err != nil {
+		t.Fatal(err)
+	}
+	var listed struct{ Rices []ProductEntry }
+	if err := json.Unmarshal(out.Bytes(), &listed); err != nil || len(listed.Rices) != 1 {
+		t.Fatalf("%v: %s", err, out.Bytes())
+	}
+	rice := listed.Rices[0]
+	install := []string{"install-rice", rice.ID, rice.Version, rice.ManifestSHA256}
+	if err := runStoreContent(context.Background(), &out, install); err != nil {
+		t.Fatal(err)
+	}
+	mine := filepath.Join(configHome(), "ryoku", "rices", rice.ID, "rice.json")
+	writeShellTestFile(t, mine, "edited", 0o644)
+	if err := runStoreContent(context.Background(), &out, install); err == nil || !strings.Contains(err.Error(), "you changed") {
+		t.Fatalf("replaced the reader's edits: %v", err)
 	}
 }

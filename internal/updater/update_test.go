@@ -266,6 +266,60 @@ func TestLaunchFailureFallsBack(t *testing.T) {
 	}
 }
 
+// The saved check still says "reopen" when the reopened store reads it.
+func TestReopeningStopsAskingToReopen(t *testing.T) {
+	if runtime.GOOS != "linux" || os.Geteuid() == 0 {
+		t.Skip("user-level Linux updater")
+	}
+	t.Setenv("RYOSTORE_APP_PREVIEW", "")
+	t.Setenv("RYOSTORE_NO_UPDATE", "")
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("RYOSTORE_APP_EDITION", "")
+	t.Setenv("RYOSTORE_UPDATE_BASE", "")
+	was := current
+	t.Cleanup(func() { current = was })
+	base := Init(t.Context(), oldRev, "nix", "")
+	exe := base.executable(newRev)
+	if err := os.MkdirAll(filepath.Dir(exe), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(filepath.Join(base.Root, "current.json"), generation{Revision: newRev, Base: oldRev, Mode: "nix", Edition: "default"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(filepath.Join(base.Root, "status.json"), status{Base: oldRev, Checked: time.Now(), Message: "Update 22222222 ready. Reopen Ryostore to use it."}); err != nil {
+		t.Fatal(err)
+	}
+	if got := Message(); !strings.Contains(got, "Reopen") {
+		t.Fatalf("a waiting update: %q", got)
+	}
+
+	t.Setenv("RYOSTORE_UPDATE_BASE", oldRev)
+	Init(t.Context(), newRev, "nix", "")
+	if got := Message(); got != "Latest tested Ryostore build installed." {
+		t.Errorf("after reopening into the update: %q", got)
+	}
+	if value, ok := os.LookupEnv("RYOSTORE_UPDATE_BASE"); ok {
+		t.Errorf("everything the store starts inherits the base %q", value)
+	}
+
+	// the system package was replaced, so the saved check is about another one
+	Init(t.Context(), nextRev, "nix", "")
+	if got := Message(); strings.Contains(got, "Reopen") {
+		t.Errorf("after a new system package: %q", got)
+	}
+
+	Init(t.Context(), oldRev, "nix", "")
+	if err := os.WriteFile(filepath.Join(base.Root, "rejected-"+newRev), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Message(); got != "Update 22222222 could not start, so this build was kept. Waiting for a newer one." {
+		t.Errorf("after the update failed to start: %q", got)
+	}
+}
+
 func TestUnpublishedMainIsNotUpToDate(t *testing.T) {
 	if runtime.GOOS != "linux" || os.Geteuid() == 0 {
 		t.Skip("user-level Linux updater")
@@ -387,5 +441,61 @@ func TestMissingGenerationCanBeRestaged(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(c.Root, "rejected-"+newRev)); !os.IsNotExist(err) {
 		t.Fatal("missing generation permanently rejected")
+	}
+}
+
+// A store built from the unstable branch takes its newest prerelease, and a
+// store built from main never sees one.
+func TestNewestFollowsTheBranch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/releases":
+			fmt.Fprintf(w, `[{"tag_name":"ryostore-%s","draft":true,"prerelease":true},{"tag_name":"ryostore-%s"},{"tag_name":"ryostore-%s","prerelease":true}]`, nextRev, oldRev, newRev)
+		case "/releases/latest":
+			fmt.Fprintf(w, `{"tag_name":"ryostore-%s"}`, oldRev)
+		case "/compare/" + newRev + "..." + oldRev:
+			fmt.Fprint(w, `{"status":"behind"}`)
+		}
+	}))
+	defer server.Close()
+	original := apiBase
+	apiBase = server.URL
+	defer func() { apiBase = original }()
+	for branch, want := range map[string]string{"": oldRev, "main": oldRev, "somewhere": oldRev, UnstableBranch: newRev} {
+		if _, rev, err := newest(context.Background(), (Config{Branch: branch}).branch()); err != nil || rev != want {
+			t.Errorf("branch %q offers %s (%v), want %s", branch, rev, err, want)
+		}
+	}
+}
+
+// Main promotes an unstable prerelease in place. An unstable machine must
+// still take it, and must not take a main-only build listed above.
+func TestNewestOnUnstableTakesAPromotedRelease(t *testing.T) {
+	for name, tc := range map[string]struct {
+		list, relation, want string
+	}{
+		"promoted":     {`[{"tag_name":"ryostore-` + nextRev + `"},{"tag_name":"ryostore-` + newRev + `","prerelease":true}]`, "ahead", nextRev},
+		"main only":    {`[{"tag_name":"ryostore-` + nextRev + `"},{"tag_name":"ryostore-` + newRev + `","prerelease":true}]`, "diverged", newRev},
+		"all promoted": {`[{"tag_name":"ryostore-` + nextRev + `"},{"tag_name":"ryostore-` + newRev + `"}]`, "ahead", nextRev},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/releases":
+					fmt.Fprint(w, tc.list)
+				case "/compare/" + newRev + "..." + nextRev:
+					fmt.Fprintf(w, `{"status":"%s"}`, tc.relation)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			original := apiBase
+			apiBase = server.URL
+			defer func() { apiBase = original }()
+			if _, rev, err := newest(context.Background(), UnstableBranch); err != nil || rev != tc.want {
+				t.Errorf("offers %s (%v), want %s", rev, err, tc.want)
+			}
+		})
 	}
 }

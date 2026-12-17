@@ -1,12 +1,13 @@
 package ui
 
 import (
-	"gioui.org/io/clipboard"
 	"image"
 	"io"
 	"os"
 	"strings"
 	"time"
+
+	"gioui.org/io/clipboard"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -107,8 +108,9 @@ func (a *App) sourceOnboarding(gtx layout.Context) layout.Dimensions {
 											layout.Rigid(label(a.theme, 13, "Run this in your terminal as your normal user. Approve sudo when asked.", colors.subtle).Layout),
 											layout.Rigid(layout.Spacer{Height: 8}.Layout),
 											layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-												return boxed(gtx, colors.bg, mediaBorder(), 10, label(a.theme, 13, hostNixInstallCommand(), colors.bright).Layout)
+												return codeBox(gtx, 10, label(a.theme, 13, hostNixInstallCommand(), colors.bright).Layout)
 											}),
+											layout.Rigid(layout.Spacer{Height: 10}.Layout),
 											layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 												if a.nixCopy.Clicked(gtx) {
 													gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(hostNixInstallCommand()))})

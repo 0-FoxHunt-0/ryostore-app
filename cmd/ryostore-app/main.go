@@ -15,6 +15,7 @@ import (
 var version = "development"
 var revision = "development"
 var updateMode = "native"
+var updateBranch = "main"
 
 func main() {
 	showVersion := flag.Bool("version", false, "print the Ryostore version")
@@ -53,7 +54,7 @@ func main() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	update := updater.Init(ctx, revision, updateMode)
+	update := updater.Init(ctx, revision, updateMode, updateBranch)
 	if *checkUpdates {
 		if err := updater.CheckNow(); err != nil {
 			fmt.Fprintln(os.Stderr, err)

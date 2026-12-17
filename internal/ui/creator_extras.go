@@ -1,7 +1,6 @@
 package ui
 
 import (
-	_ "embed"
 	"hash/fnv"
 	"image"
 	"image/color"
@@ -13,15 +12,10 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
-//go:embed assets/github-mark.png
-var githubMarkData []byte
-
-func init() { brandedMarks["github"] = decodeMark(githubMarkData) }
-
 func creatorGitHubURL(login string) string { return "https://github.com/" + login }
 
 // openLink hands a URL to the desktop's browser without waiting for it.
-func openLink(url string) {
+var openLink = func(url string) {
 	cmd := exec.Command("xdg-open", url)
 	if cmd.Start() == nil {
 		go cmd.Wait()

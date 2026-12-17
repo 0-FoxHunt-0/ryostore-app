@@ -24,8 +24,12 @@ func (a *App) viewEnabled(view string) bool {
 	switch {
 	case view == viewDiscover:
 		return a.marketplaceEnabled()
-	case view == viewBrowse || view == viewInstalled || view == viewUpdates:
+	case view == viewDevApps:
+		return len(a.curatedApps(communityApps)) > 0
+	case view == viewBrowse || view == viewInstalled:
 		return a.softwareEnabled()
+	case view == viewUpdates:
+		return a.marketplaceEnabled()
 	case view == viewCreators:
 		c := a.sourceChoices()
 		return c.Customisations || c.Apps
@@ -94,10 +98,9 @@ func (a *App) saveSourceChoices(next state.SourceChoices) bool {
 	a.status, a.statusBad = "Marketplace preferences saved.", false
 	a.invalidateDiscoverCache()
 	a.refreshVisibleInstalledIDs()
-	a.promoIndex, a.promoFrom, a.featureIndex, a.featureFrom = 0, 0, 0, 0
-	a.promoDeadline, a.promoStart, a.featureMotionStart = time.Time{}, time.Time{}, time.Time{}
+	a.promoIndex, a.promoFrom = 0, 0
+	a.promoDeadline, a.promoStart = time.Time{}, time.Time{}
 	a.variantSelection = nil
-	a.pending = nil
 	a.sourcesOpen = false
 	a.selectedID, a.desktopSelected, a.creatorSelected = "", "", ""
 	a.navigationList.Position = layout.Position{}

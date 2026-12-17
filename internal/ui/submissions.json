@@ -2,194 +2,238 @@
   "desktop:arcane": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore-revamped",
-    "pr": 15
+    "pr": 15,
+    "accepted": "2026-12-06"
   },
   "desktop:caelestia": {
     "login": "lhenr1que",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 121
+    "pr": 121,
+    "accepted": "2026-10-23"
   },
   "desktop:chroma": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 30
+    "pr": 30,
+    "accepted": "2026-09-11"
   },
   "desktop:dynamic-island": {
     "login": "eduardoaugustolb",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 211
+    "pr": 211,
+    "accepted": "2026-11-17"
   },
   "desktop:end-4-pc": {
-    "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-revamped",
-    "pr": 11
+    "pr": 11,
+    "accepted": "2026-12-01",
+    "submittedBy": "neur0map"
   },
   "desktop:glasspane": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore-revamped",
-    "pr": 16
+    "pr": 16,
+    "accepted": "2026-12-06"
   },
   "desktop:gokko": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 115
+    "pr": 115,
+    "accepted": "2026-10-23"
   },
   "desktop:hakuspace": {
-    "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-revamped",
-    "pr": 11
+    "pr": 11,
+    "accepted": "2026-12-01",
+    "submittedBy": "neur0map"
   },
   "desktop:ii-p3drovfx": {
-    "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-revamped",
-    "pr": 11
+    "pr": 11,
+    "accepted": "2026-12-01",
+    "submittedBy": "neur0map"
   },
   "desktop:imi": {
     "login": "dodo986",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 4
+    "pr": 4,
+    "accepted": "2026-09-08"
   },
   "desktop:karuma": {
     "login": "feelyourwarmth",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 175
+    "pr": 175,
+    "accepted": "2026-10-28"
   },
   "desktop:lumania": {
     "login": "dodo986",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 187
+    "pr": 187,
+    "accepted": "2026-11-01"
   },
   "desktop:minflair": {
-    "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-revamped",
-    "pr": 11
+    "pr": 11,
+    "accepted": "2026-12-01",
+    "submittedBy": "neur0map"
   },
   "desktop:orbit": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 32
+    "pr": 32,
+    "accepted": "2026-09-11"
   },
   "desktop:oxta": {
-    "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-revamped",
-    "pr": 11
+    "pr": 11,
+    "accepted": "2026-12-01",
+    "submittedBy": "neur0map"
   },
   "desktop:ricelin": {
     "login": "feelyourwarmth",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 20
+    "pr": 20,
+    "accepted": "2026-09-08"
   },
   "desktop:sukunabikona": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 56
+    "pr": 56,
+    "accepted": "2026-09-27"
   },
   "desktop:tansu": {
     "login": "dodo986",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 95
+    "pr": 95,
+    "accepted": "2026-10-20"
+  },
+  "desktop:valentines": {
+    "login": "dodo986",
+    "repo": "Ryoku-dev/ryostore",
+    "pr": 254,
+    "accepted": "2026-12-15"
   },
   "ryoku:qmk-hid": {
     "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-app",
     "pr": 9,
-    "submittedBy": "aethctl"
+    "submittedBy": "aethctl",
+    "accepted": "2026-12-07"
   },
   "ryoku:ryomanager": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore-app",
-    "pr": 9
+    "pr": 9,
+    "accepted": "2026-12-07"
   },
   "ryoku:ryoport": {
     "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-app",
     "pr": 9,
-    "submittedBy": "aethctl"
+    "submittedBy": "aethctl",
+    "accepted": "2026-12-07"
   },
   "ryoku:ryotunes": {
     "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-app",
     "pr": 9,
-    "submittedBy": "aethctl"
+    "submittedBy": "aethctl",
+    "accepted": "2026-12-07"
   },
   "ryoku:waifu2x-ncnn-vulkan": {
     "login": "neur0map",
     "repo": "Ryoku-dev/ryostore-app",
     "pr": 9,
-    "submittedBy": "aethctl"
+    "submittedBy": "aethctl",
+    "accepted": "2026-12-07"
   },
   "fastfetch:ryoku-mono": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:chroma": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:monolith": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:glassline": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:gridline": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:cascade": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:signal": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:crt": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:blueprint": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:orbit": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:flow": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:neon-grid": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:zero": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 18
+    "pr": 18,
+    "accepted": "2026-09-08"
   },
   "fastfetch:ryoku-filigree": {
     "login": "aethctl",
     "repo": "Ryoku-dev/ryostore",
-    "pr": 57
+    "pr": 57,
+    "accepted": "2026-09-27"
   },
   "ryoku:ryostore": {
     "login": "aethctl",
-    "repo": "Ryoku-dev/ryostore-app"
+    "repo": "Ryoku-dev/ryostore-app",
+    "accepted": "2026-12-08"
   }
 }

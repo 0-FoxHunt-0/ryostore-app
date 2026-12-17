@@ -2,17 +2,20 @@ package ui
 
 import (
 	"fmt"
-	"gioui.org/layout"
-	"gioui.org/unit"
-	"gioui.org/widget"
-	"github.com/Ryoku-dev/ryostore-app/internal/model"
-	"github.com/Ryoku-dev/ryostore-app/internal/provider"
-	"github.com/Ryoku-dev/ryostore-app/internal/service"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+	"github.com/Ryoku-dev/ryostore-app/internal/desktopcatalog"
+	"github.com/Ryoku-dev/ryostore-app/internal/model"
+	"github.com/Ryoku-dev/ryostore-app/internal/provider"
+	"github.com/Ryoku-dev/ryostore-app/internal/service"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 func (a *App) management(gtx layout.Context, updatesOnly bool) layout.Dimensions {
@@ -24,11 +27,21 @@ func (a *App) management(gtx layout.Context, updatesOnly bool) layout.Dimensions
 		}
 	}
 	items = a.visibleInstalled(items)
-	if len(items) == 0 {
+	var facts pageFacts
+	var tiles []desktopcatalog.Entry
+	if updatesOnly {
+		tiles = a.desktopUpdates()
+	} else {
+		facts.controls = a.installedSwitch()
+	}
+	if a.softwareEnabled() {
+		facts.controls = append(facts.controls, a.checkButton)
+	}
+	if len(items)+len(tiles) == 0 {
 		if a.scanBusy {
-			return a.empty(gtx, "Checking applications", "Reading installed sources without changing your packages.")
+			return a.headedEmpty(gtx, facts, "Checking applications", "Reading installed sources without changing your packages.")
 		}
-		return a.empty(gtx, choose(updatesOnly, "No updates found", "No managed applications found"), "Applications managed through supported sources appear here.")
+		return a.headedEmpty(gtx, facts, choose(updatesOnly, "Everything is up to date", "No apps installed from here"), choose(updatesOnly, "New versions of what you installed appear here.", "Apps you install from Ryostore appear here."))
 	}
 	var unique []service.Installed
 	seen := map[string]bool{}
@@ -38,33 +51,75 @@ func (a *App) management(gtx layout.Context, updatesOnly bool) layout.Dimensions
 			unique = append(unique, entry)
 		}
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if a.managementRefresh.Clicked(gtx) && !a.scanBusy {
-				a.startScan(true)
-			}
-			return layout.Inset{Bottom: unit.Dp(16)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.E.Layout(gtx, button(a.theme, &a.managementRefresh, choose(a.scanBusy, "Checking…", "Check for updates"), false).Layout)
-			})
-		}),
-		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return a.scrollList(gtx, &a.list, len(unique), func(gtx layout.Context, index int) layout.Dimensions {
-				return a.staggerReveal(gtx, a.motionStart, index, 0, 14, 260*time.Millisecond, 32*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
-					return a.managementRow(gtx, unique[index])
-				})
-			})
-		}),
-	)
+	if updatesOnly && len(unique)+len(tiles) > 1 {
+		facts.controls = append([]layout.Widget{func(gtx layout.Context) layout.Dimensions { return a.updateAllButton(gtx, unique, tiles) }}, facts.controls...)
+	}
+	facts.count = plural(len(unique)+len(tiles), choose(updatesOnly, "update", "app"))
+	cols := tileColumns(gtx)
+	rows := (len(tiles) + cols - 1) / cols
+	return a.headed(gtx, &a.list, facts, rows+len(unique), func(gtx layout.Context, index int) layout.Dimensions {
+		if index < rows {
+			return a.tileRow(gtx, tiles, cols, index*cols)
+		}
+		index -= rows
+		return a.staggerReveal(gtx, a.motionStart, index, 0, 14, 260*time.Millisecond, 32*time.Millisecond, func(gtx layout.Context) layout.Dimensions {
+			return a.managementRow(gtx, unique[index])
+		})
+	})
 }
 
-func (a *App) managementControl(id, action string) *widget.Clickable {
+// updateAllButton lines up every update. Apps ask once, all together; what is
+// edited by hand in a Nix configuration stays in the list.
+func (a *App) updateAllButton(gtx layout.Context, apps []service.Installed, items []desktopcatalog.Entry) layout.Dimensions {
+	plaque := a.managementControl("updates", "all")
+	if plaque.Clicked(gtx) {
+		var plans []provider.Plan
+		var from []service.Installed
+		for _, entry := range apps {
+			if plan, err := a.service.Plan(entry.App, a.selected, entry.VariantIndex, provider.Update); err == nil && plan.Variant.Kind != model.ProviderNixConfig {
+				plans, from = append(plans, plan), append(from, entry)
+			}
+		}
+		all := func() {
+			for _, e := range items {
+				// an unstable release is updated on its own, after its warning
+				if !e.Release.Unstable {
+					a.installDesktop(e)
+				}
+			}
+			for i, plan := range plans {
+				a.execute(from[i].App, plan)
+			}
+		}
+		if len(plans) == 0 {
+			all()
+		} else {
+			names := make([]string, len(from))
+			for i, entry := range from {
+				names[i] = entry.App.Name
+			}
+			a.ask(question{title: "Update everything?", body: choose(len(items) > 0, "This also updates ", "This updates ") + strings.Join(names, ", ") + ". An app that is open may need to be opened again.", action: "Update all", yes: all})
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	return button(a.theme, plaque, "Update all", true).Layout(gtx)
+}
+
+func (a *App) checkButton(gtx layout.Context) layout.Dimensions {
+	if a.managementRefresh.Clicked(gtx) && !a.scanBusy {
+		a.startScan(true)
+	}
+	return button(a.theme, &a.managementRefresh, choose(a.scanBusy, "Checking…", "Check for updates"), false).Layout(gtx)
+}
+
+func (a *App) managementControl(id, action string) *kit.Plaque {
 	if a.managementButtons == nil {
-		a.managementButtons = map[string]*widget.Clickable{}
+		a.managementButtons = map[string]*kit.Plaque{}
 	}
 	key := id + ":" + action
 	click := a.managementButtons[key]
 	if click == nil {
-		click = new(widget.Clickable)
+		click = new(kit.Plaque)
 		a.managementButtons[key] = click
 	}
 	return click
@@ -85,7 +140,7 @@ func (a *App) managementRow(gtx layout.Context, entry service.Installed) layout.
 		a.openDetail(item)
 	}
 	if remove.Clicked(gtx) {
-		a.prepareManagedAction(entry, provider.Remove)
+		a.manageApp(entry, provider.Remove)
 	}
 	var pendingUpdate *service.Installed
 	for _, u := range a.updates {
@@ -96,14 +151,14 @@ func (a *App) managementRow(gtx layout.Context, entry service.Installed) layout.
 		}
 	}
 	if update.Clicked(gtx) && pendingUpdate != nil {
-		a.prepareManagedAction(*pendingUpdate, provider.Update)
+		a.manageApp(*pendingUpdate, provider.Update)
 	}
 	command, canOpen := launchCommand(item, variant)
 	if open.Clicked(gtx) && canOpen {
 		a.launchApplication(item.Name, command)
 	}
 	return layout.Inset{Bottom: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return roundedBackground(gtx, colors.surface2, unit.Dp(8), func(gtx layout.Context) layout.Dimensions {
+		return roundedBackground(gtx, colors.surface2, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(unit.Dp(16)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				identity := func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
@@ -117,16 +172,19 @@ func (a *App) managementRow(gtx layout.Context, entry service.Installed) layout.
 					)
 				}
 				controls := func(gtx layout.Context) layout.Dimensions {
+					if j := a.activeJob(item.ID); j != nil {
+						return a.jobMark(gtx, j, 180)
+					}
 					children := []layout.FlexChild{}
 					if canOpen {
-						children = append(children, layout.Rigid(button(a.theme, open, "Open", false).Layout), layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout))
+						children = append(children, layout.Rigid(small(a.theme, open, "Open", false)), layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout))
 					}
 					if pendingUpdate != nil {
-						children = append(children, layout.Rigid(button(a.theme, update, "Update", true).Layout), layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout))
+						children = append(children, layout.Rigid(small(a.theme, update, "Update", engraved())), layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout))
 					}
-					children = append(children, layout.Rigid(button(a.theme, manage, "Manage", false).Layout))
+					children = append(children, layout.Rigid(small(a.theme, manage, "Manage", false)))
 					if variant.Kind != model.ProviderNixConfig {
-						children = append(children, layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout), layout.Rigid(button(a.theme, remove, "Remove", false).Layout))
+						children = append(children, layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout), layout.Rigid(small(a.theme, remove, "Remove", false)))
 					}
 					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children...)
 				}
@@ -139,23 +197,18 @@ func (a *App) managementRow(gtx layout.Context, entry service.Installed) layout.
 	})
 }
 
-func (a *App) prepareManagedAction(entry service.Installed, op provider.Operation) {
-	a.openDetail(entry.App)
-	a.variantSelection[entry.App.ID] = entry.VariantIndex
+func (a *App) manageApp(entry service.Installed, op provider.Operation) {
 	variants := entry.App.Variants[a.selected]
 	if entry.VariantIndex < 0 || entry.VariantIndex >= len(variants) {
 		return
 	}
 	if variants[entry.VariantIndex].Kind == model.ProviderNixConfig {
+		a.openDetail(entry.App)
+		a.variantSelection[entry.App.ID] = entry.VariantIndex
 		a.showConfig = true
 		return
 	}
-	plan, err := a.service.Plan(entry.App, a.selected, entry.VariantIndex, op)
-	if err != nil {
-		a.status, a.statusBad = err.Error(), true
-		return
-	}
-	a.pending = &plan
+	a.changeApp(entry.App, entry.VariantIndex, op)
 }
 
 func launchCommand(item model.Application, variant model.Variant) ([]string, bool) {

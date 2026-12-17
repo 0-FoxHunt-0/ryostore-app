@@ -118,8 +118,8 @@ func TestEverySwitchOnTheSettingsPageSavesAtOnce(t *testing.T) {
 	if saved.Data.Sources == nil || saved.Data.Sources.Flatpak || !saved.Data.Appearance.ReducedMotion {
 		t.Error("the changes were not written to the state file as they were made")
 	}
-	if len(a.settings.undo) < 4 {
-		t.Errorf("each change must offer Undo, got %d", len(a.settings.undo))
+	if len(a.settings.actions) < 4 {
+		t.Errorf("each change must offer Undo, got %d", len(a.settings.actions))
 	}
 	if launched == 0 {
 		t.Error("the Style plaque did nothing")
@@ -137,14 +137,14 @@ func TestUndoRestoresOneChangeWhateverCameAfter(t *testing.T) {
 			y += 60
 		}
 	}
-	ids := make([]int, 0, len(a.settings.undo))
-	for id := range a.settings.undo {
+	ids := make([]int, 0, len(a.settings.actions))
+	for id := range a.settings.actions {
 		ids = append(ids, id)
 	}
 	// oldest first: each Undo must take back only its own change
 	slices.Sort(ids)
 	for _, id := range ids {
-		a.settings.undo[id]()
+		a.settings.actions[id]()
 	}
 	if a.sourceChoices() != state.DefaultSources() || a.state.Data.Appearance.ReducedMotion || a.state.Data.PreferredProvider != "" {
 		t.Fatalf("undoing every change did not restore the start: %+v %+v", a.sourceChoices(), a.state.Data)

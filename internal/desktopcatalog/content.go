@@ -109,6 +109,9 @@ func Install(ctx context.Context, e Entry) error {
 	if e.Release.DownloadPaused {
 		return fmt.Errorf("Downloads paused: %s", e.Release.DownloadPauseReason)
 	}
+	if e.Category == "rice" {
+		return runContentHelper(ctx, "install-rice", e.Release.ID, e.Release.Version, e.Release.ManifestSHA)
+	}
 	root, err := ContentRoot()
 	if err != nil {
 		return err
@@ -142,7 +145,7 @@ func CanApply(e Entry) bool {
 	switch e.Category {
 	case "subshells":
 		return e.Part == ""
-	case "bar", "preset", "fastfetch",
+	case "bar", "preset", "fastfetch", "rice",
 		"dock", "launcher", "osd", "notification", "sidebar",
 		"clipboard", "wallpaperPicker", "cheatsheet", "overview",
 		"powerMenu", "recording", "polkit", "lockscreen":
@@ -204,6 +207,8 @@ func Apply(ctx context.Context, e Entry, receipts []Receipt) error {
 			return fmt.Errorf("invalid preset entry")
 		}
 		return runCommand(ctx, "ryoku-shell", "shells", "apply", e.Release.ID, presetID)
+	case "rice":
+		return runCommand(ctx, "ryoku-hub", "rice", "apply", e.Release.ID)
 	case "fastfetch":
 		root, err := ContentRoot()
 		if err != nil {
@@ -241,7 +246,7 @@ func Remove(ctx context.Context, e Entry, receipts []Receipt) error {
 	if !CanRemove(e, receipts) {
 		return fmt.Errorf("remove the full %s subshell instead of a single component", e.Release.Name)
 	}
-	if r.Source != "" || r.Category == "barstyles" {
+	if r.Source != "" || r.Category == "barstyles" || r.Category == "rices" {
 		args := []string{"remove", r.Category, r.ID}
 		if r.Source != "" {
 			args = append(args, "--source", r.Source)
@@ -315,8 +320,12 @@ func runContentHelper(ctx context.Context, args ...string) error {
 func runCommand(ctx context.Context, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	var out limitedOutput
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Run(); err != nil {
+	tell, _ := ctx.Value(progressKey{}).(func(Progress))
+	lines := &progressWriter{out: &out, tell: tell}
+	cmd.Stdout, cmd.Stderr = lines, lines
+	err := cmd.Run()
+	lines.flush()
+	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

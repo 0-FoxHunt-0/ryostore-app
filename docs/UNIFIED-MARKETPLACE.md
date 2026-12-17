@@ -9,7 +9,7 @@ Working name: Ryostore. Branding and the destination repository remain open.
 ## Source baseline
 
 - Nixstore: aethctl/Nixstore at 588ca2c5a6d335fd3d65a109e181b1a8017e9b45. The original repository was renamed; Ryoku-dev/ryomarket is already a fork. Preserve the source history and existing independent app installation mechanisms.
-- Lithic interaction guidelines: Ryoku-dev/ryoku commit 880bd22e3, and docs/lithic on Hyperion. Use the shared Go library, not a visually approximate private copy.
+- Style guidelines: docs/lithic, docs/material, docs/adwaita and docs/fluent in Ryoku-dev/ryoku. Use the shared Go library, not a visually approximate private copy; third_party/lithic/UPSTREAM names the copy in use.
 - Previous first-launch setup and category work: Ryoku Hyperion local commit 4496d6e656640e8e7d14b8d22cf6cb9329627fa8 (NixOS PR 120). Port its intent and tested persistence, not its legacy store filtering assumptions.
 - The two supplied visual references establish editorial composition, not a replacement for Lithic geometry, palette or typography.
 
@@ -21,7 +21,7 @@ A cinematic, editorial storefront with large real artwork rather than a grid of 
 
 Home is a curated discovery surface: featured releases, desktop collections, official applications, recent additions and a useful Learn section. Use genuine runtime previews, meaningful labels and restrained metadata. Collections may mix card sizes for editorial emphasis, but alignment, spacing and aspect ratio must remain consistent. The artwork provides the visual richness; don't invent glow-heavy chrome, pills, random gradients or fake popularity metrics.
 
-Use Lithic's 8 px resting chamfer and 1 px hairlines, with inset cuts following the parent contour. Use shared semantic roles, Geologica and Martian Mono through the Go kit. Honour desktop colour source, design variant, contrast, tint and reduced motion; do not hard-code the orange or violet tones of the references. Keep text readable in dark and light, and over photographic art. No rounded rectangles in Lithic.
+In Lithic, use its 8 px resting chamfer and 1 px hairlines, with inset cuts following the parent contour. The other styles are described under Four styles. Use shared semantic roles, Geologica and Martian Mono through the Go kit. Honour desktop colour source, design variant, contrast, tint and reduced motion; do not hard-code the orange or violet tones of the references. Keep text readable in dark and light, and over photographic art. No rounded rectangles in Lithic.
 
 The navigation tree should be clear rather than exhaustively decorative:
 
@@ -140,11 +140,13 @@ Content is bundled rather than downloaded per item in this first self-contained 
 
 Official packages embed the exact source revision. The main-branch CI workflow publishes a release named ryostore-<commit> only after the existing test and package gates pass and the native Linux archive has been built and verified. Pull request builds never publish updates. The updater checks at startup and every 30 minutes while the application is open, with a 30-minute successful-check cache. Preferences provides an automatic-download toggle, the current commit, status and a manual check.
 
-The updater accepts only a newer tested main-branch descendant. Native x86_64 Linux packages download the release asset and validate its size and SHA-256 against GitHub's release metadata before extracting a bounded regular-file archive. Nix packages build the corresponding pinned flake output with a user-owned GC root, preserving the Hyperion edition when applicable. The new executable validates its embedded revision and matching local catalogue/installer before activation. Neither path uses sudo or overwrites the package manager's files, the legacy Ryoku CLI, existing desktop installations, or application preferences.
+The workflow also publishes `unstable-dev` as GitHub prereleases. A store follows the branch of the machine's Ryoku channel (`ryoku channel --json`): an unstable machine takes the newest prerelease and a stable one takes only stable releases. Without an answer it follows the branch it was built from. When `main` reaches a commit that `unstable-dev` already released, the workflow promotes that prerelease to Latest with the bundle it built for `main`.
+
+The updater accepts only a newer tested descendant on its own branch. Native x86_64 Linux packages download the release asset and validate its size and SHA-256 against GitHub's release metadata before extracting a bounded regular-file archive. Nix packages build the corresponding pinned flake output with a user-owned GC root, preserving the Hyperion edition when applicable. The new executable validates its embedded revision and matching local catalogue/installer before activation. Neither path uses sudo or overwrites the package manager's files, the legacy Ryoku CLI, existing desktop installations, or application preferences.
 
 The active-generation record is replaced atomically. Updates are used on the next launch through the original packaged executable. A missing or broken candidate, or a nonzero exit in the first ten seconds, falls back to that executable. System package upgrades supersede older user-local generations. Old generations are pruned after successful staging, retaining the previous and running versions and skipping any in-use generation. Set RYOSTORE_NO_UPDATE=1 when launching ryostore-app to bypass the overlay for troubleshooting; disabling automatic downloads in Preferences does not discard an already staged update.
 
-The release channel trusts the official GitHub repository and its release asset digest over HTTPS; it is not a separately signed update framework. Native release builds target glibc-based x86_64 distributions with the existing Gio runtime libraries. Non-native architectures require the Nix package path. Development and preview builds do not self-update. The first delivery of this updater requires an ordinary Ryoku package update, with the package pinned to a commit that is on main. Newer tested commits then arrive independently. No user-side source checkout is required.
+The release channel trusts the official GitHub repository and its release asset digest over HTTPS; it is not a separately signed update framework. Native release builds target glibc-based x86_64 distributions with the existing Gio runtime libraries. Non-native architectures require the Nix package path. Development and preview builds do not self-update. The first delivery of this updater requires an ordinary Ryoku package update, with the package pinned to a commit that is on the channel's branch. Newer tested commits then arrive independently. No user-side source checkout is required.
 
 Fastfetch styles are bundled under content/fastfetch, with their original manifests and licences. They install into the existing Ryoku Fastfetch style directory without changing the active terminal configuration. The catalogue includes only currently listed entries. Style activation remains a separate operation in Ryoku Settings.
 
@@ -180,8 +182,32 @@ versions keep the packaged payload, and a published download pause still
 applies. Failed refreshes leave the bundled catalogue available. Fastfetch
 styles and standalone lockscreens remain bundled.
 
+Rices come from the same repository's `rices/registry.json`. None are bundled, so
+the page stays empty until that file has been read once.
+
+The address follows Ryoku's channel. A stable machine reads the repository's `main`
+branch and an unstable one reads `unstable-dev`, falling back to `main` for a file
+it cannot get. When `ryoku channel --json` is missing or fails, the machine counts
+as stable.
+
+When `main` carries a `tracks.json` (schema 2), subshells and rices come from it
+instead. Each item has a stable and an unstable release, each pinned to a commit,
+and its files are read from `raw.githubusercontent.com/Ryoku-dev/ryostore/<commit>`.
+An unstable machine takes the unstable release. A stable machine takes the stable
+one, and an item only the unstable track has is shown with an Unstable badge and
+installed only after a warning. Unknown fields in `tracks.json` are ignored. When
+the file is missing, has another schema or has a bad row, the registries above are
+read as before. `registry.json` keeps its strict schema for Store apps already
+installed.
+
 The existing `RYOSTORE_REVAMPED_BASE` or `$XDG_CONFIG_HOME/ryoku/ryostore-revamped-base`
 can point at a desktop mirror or local checkout. A classic `RYOSTORE_BASE`
 override stays separate. Both official store IDs refer to the same installation
 root. Custom source receipts keep their existing namespace. Application
 updates still come from the separate `Ryoku-dev/ryostore-app` repository.
+
+## Four styles
+
+Ryostore wears the style chosen in Ryoku Settings. Lithic keeps its own drawing: the cut buttons, rulers, folio and liquid rail marker. In Material, Adwaita and Fluent every button, field, chip, menu, switch and settings row is the shared library's own part, and cards, pictures and panels take their corner, colour and edge from the style. Those styles show no rulers, section numbers, kanji, corner marks or spaced capitals. `TestPagesLayOutInEveryStyle` lays out each page in all four at a normal and a narrow width and fails when two buttons overlap.
+
+This supersedes the earlier notes on the pinned library revision and on application controls that still needed conversion. `internal/ui/assets/symbols` holds the rounded icons the library does not carry yet.

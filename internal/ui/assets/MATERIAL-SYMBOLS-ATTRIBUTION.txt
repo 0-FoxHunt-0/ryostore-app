@@ -1,0 +1,4 @@
+Material Symbols Rounded by Google (assets/symbols).
+Source: https://github.com/google/material-design-icons, commit 10ecc147
+License: Apache License 2.0, text in third_party/lithic/symbols/LICENSE
+Converted from the official SVGs to IconVG, shapes unchanged.

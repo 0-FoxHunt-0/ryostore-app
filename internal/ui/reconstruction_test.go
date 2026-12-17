@@ -1,55 +1,49 @@
 package ui
 
 import (
+	"slices"
+	"testing"
+	"time"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/paint"
-	"gioui.org/unit"
-	"gioui.org/widget"
 	"github.com/Ryoku-dev/ryostore-app/internal/catalog"
 	"github.com/Ryoku-dev/ryostore-app/internal/model"
-	"github.com/Ryoku-dev/ryostore-app/internal/provider"
 	"github.com/Ryoku-dev/ryostore-app/internal/service"
 	"github.com/Ryoku-dev/ryostore-app/internal/state"
-	"image"
-	"testing"
-	"time"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 func storefrontFixture(t *testing.T) *App {
 	t.Helper()
+	// the style worn by whoever runs the tests must not decide them
+	newDesktopFiles(t).wear()
 	c, err := catalog.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	return &App{catalog: c, service: service.New(c), state: &state.Store{}, selected: model.DistroNixOS, theme: newTheme(), source: sourceAll, category: "All", view: viewBrowse,
-		cardButtons: map[string]*widget.Clickable{}, images: map[string]paint.ImageOp{}, screenshots: map[string]map[int]paint.ImageOp{}}
+		cardButtons: map[string]*kit.Click{}, images: map[string]paint.ImageOp{}, screenshots: map[string]map[int]paint.ImageOp{}}
+}
+
+// officialSource is the Ryoku flake, or Ryoku's own repository when the tests run
+// on a Ryoku desktop.
+func officialSource(v model.Variant) bool {
+	return v.Official && (v.Kind == model.ProviderNixProfile && v.FlakeRef == catalog.HyperionAppsFlake || v.Channel == "ryoku")
 }
 
 func TestOfficialSearchUsesHyperionProvider(t *testing.T) {
 	a := storefrontFixture(t)
-	a.query.SetText("Ryotunes")
-	a.ensureDiscoverCache()
-	if len(a.discoverApps) == 0 || a.discoverApps[0].ID != "ryoku:ryotunes" {
+	found := a.search("Ryotunes").apps
+	if len(found) == 0 || found[0].ID != "ryoku:ryotunes" {
 		t.Fatal("official name match was not surfaced")
 	}
-	for _, variants := range a.discoverApps[0].Variants {
+	for _, variants := range found[0].Variants {
 		for _, v := range variants {
-			if v.FlakeRef != catalog.HyperionAppsFlake || v.Kind != model.ProviderNixProfile {
+			if !officialSource(v) {
 				t.Fatal("search offered a legacy provider")
 			}
-		}
-	}
-}
-
-func TestFeaturedLayoutFitsDesktopAndCompactWidths(t *testing.T) {
-	a := storefrontFixture(t)
-	for _, width := range []int{620, 860, 1120} {
-		var ops op.Ops
-		gtx := layout.Context{Ops: &ops, Now: time.Now(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, 700)}}
-		dims := a.collectionFeature(gtx)
-		if dims.Size.X > width || dims.Size.Y > 320 {
-			t.Fatalf("feature overflow at %d: %v", width, dims.Size)
 		}
 	}
 }
@@ -116,24 +110,18 @@ func TestDeclarativePreferenceSelectsGuidanceWithoutAHelper(t *testing.T) {
 	if selected < 0 || item.Variants[model.DistroNixOS][selected].Kind != model.ProviderNixConfig {
 		t.Fatal("declarative preference was ignored")
 	}
-	if a.pending != nil {
-		t.Fatal("selecting a preference must not create a transaction")
-	}
 }
 
 func TestCarouselWrapAndReducedMotion(t *testing.T) {
 	a := storefrontFixture(t)
-	count := len(a.featuredApplications())
-	if count < 3 {
-		t.Fatal("featured selection too small")
-	}
+	const count = 3
 	a.reducedMotion.Value = true
-	a.changeFeature(-1)
-	if a.featureIndex != count-1 || !a.featureMotionStart.IsZero() {
+	a.selectPromo(-1, count, time.Now())
+	if a.promoIndex != count-1 || !a.promoStart.IsZero() {
 		t.Fatal("manual wrap or reduced motion failed")
 	}
-	a.changeFeature(1)
-	if a.featureIndex != 0 {
+	a.selectPromo(a.promoIndex+1, count, time.Now())
+	if a.promoIndex != 0 {
 		t.Fatal("carousel did not wrap forwards")
 	}
 }
@@ -157,14 +145,7 @@ func TestSkipSetupPreservesExistingPreferences(t *testing.T) {
 	}
 }
 
-func TestScreenshotPreviewUsesWideFrame(t *testing.T) {
-	for _, bounds := range []image.Point{{560, 240}, {713, 399}, {273, 221}, {640, 400}} {
-		size := previewFrameSize(bounds)
-		if size.X <= 0 || size.Y <= 0 || size.X > bounds.X || size.Y > bounds.Y || size.Y != (size.X*9+8)/16 {
-			t.Fatalf("invalid 16:9 preview frame: %v in %v", size, bounds)
-		}
-	}
-
+func TestSuppliedScreenshotsKeepTheirSize(t *testing.T) {
 	a := storefrontFixture(t)
 	a.loadLocalPreview("ryoku:ryotunes")
 	if got := a.screenshotIndices("ryoku:ryotunes"); len(got) != 4 {
@@ -181,20 +162,19 @@ func TestScreenshotPreviewUsesWideFrame(t *testing.T) {
 func TestMethodSelectionUpdatesBeforeDetailLayout(t *testing.T) {
 	a := storefrontFixture(t)
 	a.variantSelection = map[string]int{"test": 0}
-	a.providerButtons = map[string]*widget.Clickable{}
+	a.providerButtons = map[string]*kit.Click{}
 	item := model.Application{ID: "test", Variants: map[model.Distro][]model.Variant{model.DistroNixOS: {
 		{Kind: model.ProviderNixConfig, Package: "first"}, {Kind: model.ProviderNixConfig, Package: "second"},
 	}}}
-	a.pending = &provider.Plan{AppID: item.ID}
 	a.showConfig = true
 	var ops op.Ops
 	gtx := layout.Context{Ops: &ops}
 	a.methodControl(item, 1).Click()
 	a.updateMethodSelection(gtx, item)
-	if a.variantSelection[item.ID] != 1 || a.pending != nil || a.showConfig {
+	if a.variantSelection[item.ID] != 1 || a.showConfig {
 		t.Fatal("selection and action state were not updated in the input frame")
 	}
-	a.busy = true
+	a.jobs = []*job{{key: item.ID, state: jobRunning}}
 	a.methodControl(item, 0).Click()
 	a.updateMethodSelection(gtx, item)
 	if a.variantSelection[item.ID] != 1 {
@@ -209,8 +189,8 @@ func TestHyperionAppsOnNativeHostWithExistingNixChoice(t *testing.T) {
 	a.state.Data.Sources = &state.SourceChoices{Nix: true}
 	a.source = "nix-flake"
 	a.ensureDiscoverCache()
-	if len(a.discoverApps) != 8 {
-		t.Fatalf("expected eight Hyperion apps, got %d", len(a.discoverApps))
+	if len(a.discoverApps) != 3 {
+		t.Fatalf("expected three Hyperion apps, got %d", len(a.discoverApps))
 	}
 	if !a.sourceChoices().Apps {
 		t.Fatal("previous native Nix selection did not enable the official catalogue")
@@ -222,7 +202,8 @@ func TestHyperionAppsOnNativeHostWithExistingNixChoice(t *testing.T) {
 			}
 			continue
 		}
-		if len(app.Variants[a.selected]) != 1 || app.Variants[a.selected][0].FlakeRef != catalog.HyperionAppsFlake {
+		variants := app.Variants[a.selected]
+		if len(variants) == 0 || slices.ContainsFunc(variants, func(v model.Variant) bool { return !officialSource(v) }) {
 			t.Fatalf("missing Hyperion install on native host: %s", app.ID)
 		}
 	}

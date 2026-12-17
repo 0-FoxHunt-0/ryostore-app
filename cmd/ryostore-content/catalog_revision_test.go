@@ -138,6 +138,23 @@ func TestCatalogRevisionTracksProvenanceFlags(t *testing.T) {
 	}
 }
 
+func TestCatalogRevisionTracksCreditChanges(t *testing.T) {
+	revision := func(author, origin, description string) string {
+		return catalogRevision(Catalog{Items: []Item{{
+			Category: "subshells", ID: "shell", Author: author, Origin: origin, Description: description,
+		}}})
+	}
+	base := revision("Creator", "upstream", "Ported by Maintainer.")
+	if base == revision("Other", "upstream", "Ported by Maintainer.") ||
+		base == revision("Creator", "ryoku-original", "Ported by Maintainer.") ||
+		base == revision("Creator", "upstream", "Ported by Someone.") {
+		t.Fatal("changing only the creator, origin or port credit must refresh the catalogue")
+	}
+	if revision("a\x1fb", "", "c") == revision("a", "b\x1f", "c") {
+		t.Fatal("separators in credits must not shift field boundaries")
+	}
+}
+
 func TestSeenRevisionRoundTrip(t *testing.T) {
 	t.Setenv("RYOKU_EXTRAS_BASE", "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

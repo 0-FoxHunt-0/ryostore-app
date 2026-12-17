@@ -1,10 +1,11 @@
 package ui
 
 import (
-	"github.com/Ryoku-dev/ryostore-app/internal/model"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Ryoku-dev/ryostore-app/internal/model"
 )
 
 func TestDesktopLaunchUsesAnExistingApplicationFile(t *testing.T) {
