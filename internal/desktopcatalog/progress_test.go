@@ -2,11 +2,13 @@ package desktopcatalog
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The installer's progress lines are told as they come and never end up in the
@@ -40,5 +42,29 @@ func TestProgressFraction(t *testing.T) {
 	}
 	if f := (Progress{Stage: "download"}).Fraction(); f != -1 {
 		t.Errorf("a download of unknown size is at %v", f)
+	}
+}
+
+// A download that stops moving ends the install instead of holding the queue,
+// and a quiet step after the download is left alone. From the stall cancel in
+// pull request 24 by 0-FoxHunt-0.
+func TestAStalledDownloadStops(t *testing.T) {
+	defer func(limit time.Duration) { stallLimit = limit }(stallLimit)
+	stallLimit = 200 * time.Millisecond
+	helper := filepath.Join(t.TempDir(), "helper")
+	t.Setenv("RYOSTORE_CONTENT_HELPER", helper)
+	run := func(script string) (time.Duration, error) {
+		if err := os.WriteFile(helper, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		err := runContentHelper(context.Background(), "install")
+		return time.Since(start), err
+	}
+	if took, err := run("echo 'RYOSTORE-PROGRESS download 1 10' >&2\nexec sleep 30\n"); !errors.Is(err, errStalled) || took > 10*time.Second {
+		t.Errorf("a stuck download ended with %v after %v", err, took)
+	}
+	if _, err := run("echo 'RYOSTORE-PROGRESS download 10 10' >&2\necho 'RYOSTORE-PROGRESS apply 0 1' >&2\nsleep 1\n"); err != nil {
+		t.Errorf("a quiet apply was stopped: %v", err)
 	}
 }

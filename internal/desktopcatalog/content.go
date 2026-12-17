@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/Ryoku-dev/ryostore-app/internal/contentfs"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 func ContentRoot() (string, error) {
@@ -317,17 +319,47 @@ func runContentHelper(ctx context.Context, args ...string) error {
 	return runCommand(ctx, helper, args...)
 }
 
+// stallLimit is how long a download may go without a byte before the install
+// stops, so a dead connection does not hold the queue for the helper's own
+// ten minute limit. Only downloads count: an apply can be quiet for long.
+var stallLimit = 2 * time.Minute
+
+var errStalled = errors.New("The download stopped moving. Check the connection and try again.")
+
 func runCommand(ctx context.Context, name string, args ...string) error {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	var stall *time.Timer
+	defer func() {
+		if stall != nil {
+			stall.Stop()
+		}
+	}()
+	tell, _ := ctx.Value(progressKey{}).(func(Progress))
+	heard := func(p Progress) {
+		switch {
+		case p.Stage != "download":
+			if stall != nil {
+				stall.Stop()
+			}
+		case stall == nil:
+			stall = time.AfterFunc(stallLimit, func() { stop(errStalled) })
+		default:
+			stall.Reset(stallLimit)
+		}
+		if tell != nil {
+			tell(p)
+		}
+	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	var out limitedOutput
-	tell, _ := ctx.Value(progressKey{}).(func(Progress))
-	lines := &progressWriter{out: &out, tell: tell}
+	lines := &progressWriter{out: &out, tell: heard}
 	cmd.Stdout, cmd.Stderr = lines, lines
 	err := cmd.Run()
 	lines.flush()
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return context.Cause(ctx)
 		}
 		message := out.errorMessage()
 		if message == "" {
